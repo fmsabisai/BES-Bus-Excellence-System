@@ -12,7 +12,7 @@ const MIN = 60e3, HOUR = 60 * MIN, OWNER = { id: 'o1', role: 'owner', name: 'Own
 async function world({ seats = 4, fare = 40000, config } = {}) {
   const w = { t: Date.UTC(2027, 0, 10, 6) }; w.db = createStore(); w.core = createCore({ db: w.db, now: () => w.t, randomBytes, site: 'https://x/' });
   w.db.put('users', { id: 'o1', role: 'owner', name: 'Owner', phone: '+264811111111', pin: '1' }); w.db.put('users', { id: 'g1', role: 'agent', name: 'Desk', phone: '+264811111112', pin: '1' });
-  w.db.put('buses', { id: 'b1', ownerId: 'o1', reg: 'N 1 W', name: 'Quantum', colour: 'White', seats, driver: 'D', driverPhone: '+264811111113', permitUntil: w.t * 2, fitUntil: w.t * 2, approved: true }); w.db.put('devices', { id: 'd1', type: 'tracker', name: 'T', busId: 'b1' });
+  w.db.put('buses', { id: 'b1', ownerId: 'o1', reg: 'N 1 W', name: 'Quantum', colour: 'White', seats, driver: 'D', driverId: 'dr1', driverPhone: '+264811111113', approved: true }); w.db.put('drivers', { id: 'dr1', ownerId: 'o1', name: 'D', phone: '+264811111113', code: 'C', dob: 0, approved: true }); w.db.put('devices', { id: 'd1', type: 'tracker', name: 'T', busId: 'b1' });
   w.db.put('config', { id: 'main', ...(config || { payoutAt: 'full', holdback: 0, cancelFee: 0 }) }); // {} = the real starting rules
   w.call = (a, g, who) => w.core.call(a, g, who); w.trip = (await w.call('openTrip', { busId: 'b1', from: 'windhoek', to: 'oshakati', fare, leaveBy: w.t + 6 * HOUR, place: 'Open market' }, OWNER)).id;
   let n = 0; w.book = (x = {}) => w.call('book', { tripId: w.trip, from: 'windhoek', to: 'oshakati', names: ['Anna A'], phone: '08150000' + String(10 + n++), family: '0815999999', method: 'transfer', ...x });
@@ -75,7 +75,7 @@ test('boarding: check-in once, wrong tickets refused, missing passengers are ask
   const r = await w.call('depart', { tripId: w.trip }, OWNER); assert.equal(r.ask.length, 1); await w.call('depart', { tripId: w.trip, missing: 'left' }, OWNER); assert.equal((await w.call('trip', { id: w.trip, from: 'tsumeb' })).free, 1);
 });
 test('fares above the ceiling, unapproved buses and expired permits are refused', async () => {
-  const w = await world(); w.db.put('buses', { ...w.db.get('buses', 'b1'), id: 'b2', reg: 'N 2 W' }); const g = { busId: 'b2', from: 'windhoek', to: 'oshakati', fare: 60000, leaveBy: w.t + HOUR, place: 'M' }; await bad(w.call('openTrip', g, OWNER), /highest allowed fare/); g.fare = 40000; w.db.put('buses', { ...w.db.get('buses', 'b2'), permitUntil: w.t }); await bad(w.call('openTrip', g, OWNER), /permit expires/); w.db.put('buses', { ...w.db.get('buses', 'b2'), approved: false }); await bad(w.call('openTrip', g, OWNER), /approve/);
+  const w = await world(); w.db.put('buses', { ...w.db.get('buses', 'b1'), id: 'b2', reg: 'N 2 W', driverId: 'dr2' }); w.db.put('drivers', { ...w.db.get('drivers', 'dr1'), id: 'dr2' }); const g = { busId: 'b2', from: 'windhoek', to: 'oshakati', fare: 60000, leaveBy: w.t + HOUR, place: 'M' }; await bad(w.call('openTrip', g, OWNER), /highest allowed fare/); g.fare = 40000; w.db.put('docs', { id: 'x1', of: 'bus', ref: 'b2', ownerId: 'o1', kind: 'permit', status: 'ok', until: w.t + HOUR }); await bad(w.call('openTrip', g, OWNER), /permit ends/); w.db.del('docs', 'x1'); w.db.put('buses', { ...w.db.get('buses', 'b2'), approved: false }); await bad(w.call('openTrip', g, OWNER), /approve/);
 });
 test('crash alarm: owner and office at once, family after the delay, all clear when cleared', async () => {
   const w = await world({ seats: 1 }); const b = await w.sold(); await w.go(); await w.drive(100); await w.call('event', { kind: 'impact', g: 9, dv: 30 }, DEV); assert.equal(w.texts('alarm').length, 2); assert.equal((await w.call('follow', { share: b.share })).alarm, null);
@@ -140,4 +140,32 @@ test('people counted at every stage', async () => {
   const w = await world({ seats: 4, config: {} }), n = async () => (await w.call('trip', { id: w.trip })).people; assert.deepEqual(await n(), { need: 4, held: 0, on: 0, off: 0, wait: 0 });
   await w.sold(); await w.sold({ to: 'tsumeb' }); await w.call('book', { tripId: w.trip, from: 'windhoek', to: 'oshakati', names: ['X'], phone: '0811234999', method: 'transfer' }); assert.deepEqual(await n(), { need: 2, held: 1, on: 0, off: 0, wait: 2 });
   w.t += 3 * HOUR; w.core.tick(); assert.equal((await n()).held, 0); await w.sold(); await w.sold(); assert.equal((await n()).need, 0); await w.go(); assert.equal((await n()).on, 4); await w.drive(440); const x = await n(); assert.equal(x.on, 3); assert.equal(x.off, 1);
+});
+
+test('registration: online and paper go the same way, and nothing drives unchecked', async () => {
+  const w = await world(), DAY = 24 * HOUR, file = { name: 'f', type: 'image/png', size: 9 }, form = { kind: 'person', name: 'New Owner', phone: '0815000001', town: 'Outapi', address: 'Street 1', fleet: 1, bank: 'Bank 1', pin: '111111', pin2: '111111', agree: 'yes' };
+  const send = (of, ref, kind, who, date = 0) => w.core.saveDoc({ of, ref, kind, number: 'N1', detail: 'Windhoek to Oshakati', date }, file, who), ok = (d) => w.call('docCheck', { id: d.id, ok: true }, ADMIN);
+  // online
+  await w.call('apply', form); await bad(w.call('apply', form), /already has an account/); const u = w.db.list('users', (x) => x.phone === '+264815000001')[0], APP = { id: u.id, role: 'applicant', name: u.name }; assert.equal(u.role, 'applicant'); assert.equal(u.source, 'online');
+  await assert.rejects(w.call('home', {}, APP)); await assert.rejects(w.call('saveBus', {}, APP)); await assert.rejects(w.call('captureOwner', form, APP)); await bad(w.call('applySend', {}, APP), /Still needed/);
+  assert.throws(() => send('owner', u.id, 'conduct', APP, w.t - 300 * DAY), /too old/); assert.throws(() => send('owner', u.id, 'conduct', OWNER, w.t), /not found/, 'another owner cannot add documents here');
+  const docs = [send('owner', u.id, 'id', APP), send('owner', u.id, 'conduct', APP, w.t - 9 * DAY), send('owner', u.id, 'bank', APP, w.t - 9 * DAY)]; await w.call('applySend', {}, APP); assert.throws(() => w.core.docFor(docs[0].id, OWNER), /not found/, 'another owner cannot open it');
+  await bad(w.call('decide', { of: 'owner', id: u.id, ok: true, how: 'originals' }, ADMIN), /Accept these documents first/); await assert.rejects(w.call('decide', { of: 'owner', id: u.id, ok: true, how: 'originals' }, OWNER));
+  await w.call('docCheck', { id: docs[0].id, ok: false, note: 'Not clear' }, ADMIN); assert.equal((await w.call('application', {}, APP)).state, 'missing'); await ok(send('owner', u.id, 'id', APP)); await ok(docs[1]); await ok(docs[2]);
+  await bad(w.call('decide', { of: 'owner', id: u.id, ok: true }, ADMIN), /how you checked/); await w.call('decide', { of: 'owner', id: u.id, ok: true, how: 'originals' }, ADMIN); const O = { ...APP, role: 'owner' }; assert.equal(w.db.get('users', u.id).role, 'owner');
+  // paper: the same tables and rules, with a form number and the signed form
+  const p = await w.call('captureOwner', { ...form, phone: '0815000002' }, ADMIN); assert.equal(p.source, 'paper'); assert.equal(p.formNo, 'O-0001'); assert.equal(p.role, 'applicant'); assert.ok(p.missing.includes('form')); assert.ok(!('pin' in p)); assert.ok(w.db.get('users', p.id));
+  assert.match(w.texts('apply').at(-1).body, /First PIN: \d{6}/); assert.ok(!/PIN: \d/.test(JSON.stringify((await w.call('office', {}, ADMIN)).messages)), 'the office cannot read the PIN');
+  // driver: typed by the owner, and captured by the office for the same owner
+  const dg = { name: 'Dan Driver', phone: '0815000003', dob: w.t - 24 * 365 * DAY, code: 'B', pin: '222222' }; await bad(w.call('saveDriver', dg, O), /at least 25/); dg.dob = w.t - 30 * 366 * DAY; const d1 = await w.call('saveDriver', dg, O); await bad(w.call('saveDriver', dg, O), /already/);
+  const d2 = await w.call('saveDriver', { ...dg, phone: '0815000004', code: 'C1', ownerId: u.id }, ADMIN); assert.equal(d2.formNo, 'D-0001'); assert.deepEqual(Object.keys(d2).filter((k) => !['formNo', 'capturedBy'].includes(k)).sort(), Object.keys(d1).sort(), 'both ways store the same information'); assert.equal((await w.call('home', {}, O)).drivers.length, 2);
+  const papers = async (of, r, who) => { for (const k of r.need) await ok(send(of, r.id, k, who, ['medical', 'conduct'].includes(k) ? w.t - DAY : ['roadworthy', 'disc', 'licence', 'prof'].includes(k) ? w.t + 20 * DAY : 0)); };
+  const b = await w.call('saveBus', { brand: 'New Liner', reg: 'N 77 W', seats: 20, gvm: 5000, name: 'Coaster', colour: 'White' }, O), trip = { busId: b.id, from: 'windhoek', to: 'oshakati', fare: 40000, leaveBy: w.t + 6 * HOUR, place: 'Market' }; await bad(w.call('openTrip', trip, O), /approve this bus/); await papers('bus', b, O); await w.call('decide', { of: 'bus', id: b.id, ok: true, how: 'natis' }, ADMIN);
+  await bad(w.call('openTrip', trip, O), /Choose a driver/); await bad(w.call('assignDriver', { busId: b.id, driverId: d1.id }, O), /must approve/); await papers('driver', d1, O); await papers('driver', d2, ADMIN); for (const d of [d1, d2]) await w.call('decide', { of: 'driver', id: d.id, ok: true, how: 'originals' }, ADMIN);
+  await bad(w.call('assignDriver', { busId: b.id, driverId: d1.id }, O), /needs licence code C1/); await w.call('assignDriver', { busId: b.id, driverId: d2.id }, O); assert.equal(w.db.get('users', d2.id).role, 'driver'); assert.ok(await w.call('openTrip', trip, O));
+  // changing the plate sends the bus back to the office
+  assert.equal((await w.call('saveBus', { ...b, reg: 'N 78 W' }, O)).approved, false);
+  // expiry: warned, then stopped; a stopped driver cannot sign in
+  w.core.tick(); assert.ok(w.texts('papers').some((m) => /ends on/.test(m.body))); w.t += 21 * DAY; w.core.tick(); assert.ok(w.texts('papers').some((m) => /has ended/.test(m.body)));
+  await w.call('decide', { of: 'driver', id: d1.id, ok: false, note: 'Licence suspended' }, ADMIN); await bad(w.core.login({ phone: '0815000003', pin: '222222' }), /stopped/);
 });

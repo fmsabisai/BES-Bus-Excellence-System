@@ -8,6 +8,8 @@ BES helps owners of long-distance buses in Namibia to fill their buses, get paid
 
 **Online example: https://fmsabisai.github.io/BES-Bus-Excellence-System/** It runs only in your own browser. Do not enter real details.
 
+**Application forms to print or share:** [bus owner](web/forms/BES-bus-owner-form.pdf), [bus](web/forms/BES-bus-form.pdf), [driver](web/forms/BES-driver-form.pdf). The [forms page](https://fmsabisai.github.io/BES-Bus-Excellence-System/forms.html) also sends them on WhatsApp. How registration works, and which documents are needed: [docs/registration.md](docs/registration.md).
+
 On your own computer:
 
 You need [Node.js](https://nodejs.org) 24 or newer. There is nothing else to install.
@@ -23,6 +25,8 @@ Open http://localhost:8080. All people, buses and money are made up, and everyth
 | `/` | Passengers: search, choose a seat, pay, ticket | none |
 | `/track.html` | Family: follow the bus from the ticket's private link | none |
 | `/owner.html` | Bus owner, driver | 0815550101, 0815550111 |
+| `/owner.html#apply` | A new bus owner applies | none |
+| `/forms.html` | Paper forms: download, print, WhatsApp | none |
 | `/office.html` | BES office, cash desk | 0815550100, 0815550120 |
 | `/kiosk.html` | The kiosk screen. Add `?full&town=oshakati` to run it on a tablet | none |
 

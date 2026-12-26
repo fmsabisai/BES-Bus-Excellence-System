@@ -3,6 +3,8 @@
 // Money is whole cents. Times are milliseconds. db = {get, put, del, list, tx}.
 import { TOWNS, pathBetween, routeOf, place, planMinutes, guideFare, SPEED, STOP_MIN } from './route.js';
 
+import { createRegistry } from './registry.js';
+
 export class BesError extends Error { constructor(m, status = 400) { super(m); this.status = status; } }
 const no = (m, s) => { throw new BesError(m, s); };
 const MIN = 60e3, HOUR = 60 * MIN;
@@ -247,7 +249,9 @@ export function createCore({ db, now = Date.now, randomBytes, hash = async (s) =
 
   // ---------- actions: [roles, function(args, actor)] ----------
   const any = null, OWN = ['owner'], BUS = ['owner', 'driver', 'admin'], OFFICE = ['admin'], DESK = ['admin', 'agent'];
+  const R = createRegistry({ db, now, id, randomBytes, no, text, cleanPhone, sms, log, hash, need, active: ACTIVE, busName });
   const A = {
+    ...R.actions,
     meta: [any, () => { const c = cfg(); return { methods: c.methods, help: c.helpPhone, bank: c.bank, holdMinutes: c.holdMinutes, maxSeats: c.maxSeats, refundAfterCall: c.refundAfterCall, cancelFee: c.cancelFee, lateHours: c.lateHours, problemHours: c.problemHours, refundDays: c.refundDays, now: now() }; }],
     search: [any, ({ from, to }) => {
       if (!TOWNS[from] || !TOWNS[to]) no('Choose both towns.'); if (from === to) no('Choose two different towns.');
@@ -289,22 +293,16 @@ export function createCore({ db, now = Date.now, randomBytes, hash = async (s) =
 
     // owners and drivers
     home: [['owner', 'driver'], (_, a) => { const o = ownerOf(a), money = a.role === 'owner';
-      const buses = db.list('buses', (b) => b.ownerId === o && (money || b.driverId === a.id)), mine = new Set(buses.map((b) => b.id));
+      const own = money ? R.ofOwner(o) : { profile: null, drivers: [] }, buses = own.buses || db.list('buses', (b) => b.ownerId === o && b.driverId === a.id), mine = new Set(buses.map((b) => b.id));
       const trips = db.list('trips', (t) => mine.has(t.busId)).sort((x, y) => y.t - x.t).slice(0, 40).map(ownTrip); if (!money) trips.forEach((t) => delete t.money);
-      return { me: { name: a.name, role: a.role }, buses, trips, incidents: db.list('incidents', (n) => mine.has(n.busId) && n.status !== 'cleared').map(incidentView), payouts: money ? db.list('payouts', (p) => p.ownerId === o).sort((x, y) => y.t - x.t) : [], commission: cfg().commission, payoutAt: cfg().payoutAt, holdback: cfg().holdback }; }],
-    saveBus: [OWN, (g, a) => {
-      const old = g.id ? need('buses', g.id, 'Bus') : null; if (old && old.ownerId !== a.id) no('Bus not found.', 404);
-      const reg = text(g.reg, 'the number plate', 14).toUpperCase(), seats = Number(g.seats); if (!(Number.isInteger(seats) && seats >= 4 && seats <= 80)) no('Passenger seats must be between 4 and 80.');
-      if (db.list('buses', (b) => b.reg === reg && b.id !== old?.id).length) no('This number plate is already registered.');
-      if (old && old.seats !== seats && db.list('trips', (t) => t.busId === old.id && ACTIVE.includes(t.status)).length) no('Finish the current trip before changing the number of seats.');
-      const b = { ...(old || { id: id('v'), ownerId: a.id, t: now() }), brand: text(g.brand, 'the name on the bus', 30), reg, seats, name: text(g.name, 'the bus make', 40), colour: text(g.colour, 'the colour', 20, false), driver: text(g.driver, "the driver's name", 60), driverPhone: cleanPhone(g.driverPhone), permit: text(g.permit, 'the road transport permit number', 30), permitUntil: when(g.permitUntil, 'the permit expiry date'), fitUntil: when(g.fitUntil, 'the roadworthy expiry date') };
-      b.approved = !!old?.approved && ['brand', 'reg', 'permit', 'seats', 'permitUntil', 'fitUntil'].every((k) => old[k] === b[k]); db.put('buses', b); return b; }],
+      return { me: { name: a.name, role: a.role }, profile: own.profile, drivers: own.drivers, buses, trips, incidents: db.list('incidents', (n) => mine.has(n.busId) && n.status !== 'cleared').map(incidentView), payouts: money ? db.list('payouts', (p) => p.ownerId === o).sort((x, y) => y.t - x.t) : [], commission: cfg().commission, payoutAt: cfg().payoutAt, holdback: cfg().holdback }; }],
     quote: [OWN, ({ from, to }) => { const s = pathBetween(from, to) || no('Choose two different towns.'), r = routeOf(s); return { stops: s, km: r.km, hours: planMinutes(r, s.length - 1) / 60, ceiling: ceiling(s, 0, s.length - 1) }; }],
     openTrip: [OWN, ({ busId, from, to, fare: f, leaveBy, place: p }, a) => {
-      const b = need('buses', busId, 'Bus'); if (b.ownerId !== a.id) no('Bus not found.', 404); if (!b.approved) no('The office must approve this bus first.');
-      const t = when(leaveBy, 'the latest leaving time'); if (t < now() + 15 * MIN) no('The latest leaving time must be at least 15 minutes from now.'); if (b.permitUntil < t) no('The road transport permit expires before this trip.'); if (b.fitUntil < t) no('The roadworthy certificate expires before this trip.');
+      const b = need('buses', busId, 'Bus'); if (b.ownerId !== a.id) no('Bus not found.', 404);
+      const t = when(leaveBy, 'the latest leaving time'); if (t < now() + 15 * MIN) no('The latest leaving time must be at least 15 minutes from now.');
       if (db.list('trips', (x) => x.busId === b.id && ACTIVE.includes(x.status)).length) no('This bus already has a trip that is not finished.');
-      const stops = pathBetween(from, to) || no('Choose two different towns.'), cap = ceiling(stops, 0, stops.length - 1); f = cents(f, 'the fare'); if (f < 1000) no('Enter the fare.'); if (f > cap) no(`The highest allowed fare for this trip is ${N$(cap)}.`);
+      const stops = pathBetween(from, to) || no('Choose two different towns.'), why = R.problem(b, t + planMinutes(routeOf(stops), stops.length - 1) * MIN); if (why) no(why); if (R.busy(b.driverId, b.id)) no(`${b.driver} already has another trip.`);
+      const cap = ceiling(stops, 0, stops.length - 1); f = cents(f, 'the fare'); if (f < 1000) no('Enter the fare.'); if (f > cap) no(`The highest allowed fare for this trip is ${N$(cap)}.`);
       const tr = { id: id('t'), t: now(), ownerId: a.id, busId, stops, seats: b.seats, fare: f, leaveBy: t, place: text(p, 'the pick-up point', 80), status: 'open', commission: cfg().commission }; db.put('trips', tr); tellWatchers(tr); return ownTrip(tr); }],
     walkUp: [['owner', 'driver'], ({ tripId, to, name: n, phone, seat, from }, a) => { // passenger paid the driver in cash
       const tr = myTrip(a, tripId); if (!ACTIVE.includes(tr.status)) no('This trip has ended.'); const l = legOf(tr, from || tr.stops[0], to || tr.stops.at(-1)) || no('Choose where the passenger gets off.');
@@ -321,7 +319,7 @@ export function createCore({ db, now = Date.now, randomBytes, hash = async (s) =
     checkIn: [BUS, ({ tripId, code }, a) => { const tr = myTrip(a, tripId), k = String(code || '').trim(); const b = bookingsOf(tr).find((x) => x.token === k.split('/').pop() || x.code === k.toUpperCase().replace(/^BES-/, ''));
       if (!b) no('This ticket is not for this bus.'); if (b.status === 'boarded') no(`Already checked in: ${b.seats[0].name}, seat ${b.seats.map((s) => s.seat).join(', ')}.`); if (b.status === 'held') no(`Not paid yet: ${N$(b.total)}.`); if (b.status !== 'paid') no('This ticket is not valid any more.');
       if (!['full', 'boarding', 'departed'].includes(tr.status)) no('Call boarding first.'); b.status = 'boarded'; b.boardedAt = now(); db.put('bookings', b); if (b.i && b.family) sms(b.family, `BES: ${first(b.seats[0].name)} is on the bus at ${name(tr.stops[b.i])}. Follow: ${trackUrl(b)}`, 'family'); return { ok: true, seats: b.seats, to: tr.stops[b.j], trip: ownTrip(tr) }; }],
-    depart: [BUS, ({ tripId, missing }, a) => { const tr = myTrip(a, tripId); if (!['full', 'boarding'].includes(tr.status)) no('The bus must be full, or sales closed, before it leaves.');
+    depart: [BUS, ({ tripId, missing }, a) => { const tr = myTrip(a, tripId); if (!['full', 'boarding'].includes(tr.status)) no('The bus must be full, or sales closed, before it leaves.'); const why = R.problem(db.get('buses', tr.busId)); if (why) no(why);
       const out = bookingsOf(tr).filter((b) => b.i === 0 && b.status === 'paid'); if (out.length && !['left', 'onboard'].includes(missing)) return { ask: out.flatMap((b) => b.seats.map((s) => ({ ...s, phone: b.phone }))) };
       for (const b of out) { b.status = missing === 'left' ? 'noshow' : 'boarded'; if (missing === 'left') b.endedAt = now(); db.put('bookings', b); } for (const b of bookingsOf(tr)) if (b.status === 'held' && b.i === 0) drop(b, 'expired');
       Object.assign(tr, { status: 'departed', departedAt: now(), km: 0, reached: { 0: now() }, last: null }); db.put('trips', tr); release(tr);
@@ -329,7 +327,7 @@ export function createCore({ db, now = Date.now, randomBytes, hash = async (s) =
       tellWatchers(tr); return { trip: ownTrip(tr) }; }],
     position: [BUS, ({ tripId, points }, a) => { const tr = myTrip(a, tripId); track(tr, (Array.isArray(points) ? points : []).slice(0, 200), 'phone'); return { ok: true, on: tr.status === 'departed' }; }], // the driver's phone, when there is no tracker
     atStop: [BUS, ({ tripId, stop }, a) => { const tr = myTrip(a, tripId), i = tr.stops.indexOf(stop); if (tr.status !== 'departed' || i < 1) no('The bus is not on the road.'); for (let k = 1; k <= i; k++) reach(tr, k); const r = route(tr); if (tr.status === 'departed') { tr.km = Math.max(tr.km, r.stopKm[i]); tr.last = { t: now(), lat: TOWNS[stop].lat, lng: TOWNS[stop].lng, kmh: 0 }; db.put('trips', tr); } return ownTrip(tr); }],
-    swapBus: [['owner', 'admin'], ({ tripId, busId }, a) => { const tr = myTrip(a, tripId), b = need('buses', busId, 'Bus'); if (b.ownerId !== tr.ownerId || !b.approved) no('Choose another approved bus of yours.'); if (db.list('trips', (t) => t.busId === b.id && ACTIVE.includes(t.status)).length) no('That bus is busy.'); if (b.seats < tr.seats) no('That bus has fewer seats.'); if (!ACTIVE.includes(tr.status)) no('This trip has ended.');
+    swapBus: [['owner', 'admin'], ({ tripId, busId }, a) => { const tr = myTrip(a, tripId), b = need('buses', busId, 'Bus'); if (b.ownerId !== tr.ownerId || !b.approved) no('Choose another approved bus of yours.'); const why = R.problem(b); if (why) no(why); if (R.busy(b.driverId, tr.busId)) no(`${b.driver} already has another trip.`); if (db.list('trips', (t) => t.busId === b.id && ACTIVE.includes(t.status)).length) no('That bus is busy.'); if (b.seats < tr.seats) no('That bus has fewer seats.'); if (!ACTIVE.includes(tr.status)) no('This trip has ended.');
       tr.busId = b.id; db.put('trips', tr); for (const x of riders(tr)) sms(x.phone, `BES: your bus has changed to ${busName(b)}, ${b.colour} ${b.name}. Driver ${b.driver}, ${b.driverPhone}. Your seat number stays the same.`, 'swap'); log(a, 'Changed bus', { ref: tr.id }); return ownTrip(tr); }],
     cancelTrip: [['owner', 'admin'], ({ tripId, reason }, a) => { const tr = myTrip(a, tripId); if (!ACTIVE.includes(tr.status)) no('This trip has ended.'); reason = text(reason, 'the reason', 120);
       for (const b of bookingsOf(tr)) if (['held', 'paid', 'boarded'].includes(b.status)) { if (b.status === 'held') { drop(b, 'cancelled'); continue; } b.status = 'cancelled'; { b.refund = b.paid; if (b.method !== 'owner') askRefund(b, b.paid, 'Bus cancelled', { kind: 'bus' }); sms(b.phone, `BES: your bus to ${name(tr.stops[b.j])} was cancelled. ${reason}. ${b.method === 'owner' ? 'Get your cash back from the driver.' : `Ask for all your money back here: ${ticketUrl(b)}`}`, 'cancelled'); } db.put('bookings', b); }
@@ -343,7 +341,7 @@ export function createCore({ db, now = Date.now, randomBytes, hash = async (s) =
       return { trips: db.list('trips', (t) => ACTIVE.includes(t.status)).map((t) => ({ ...ownTrip(t), owner: users[t.ownerId].name })), incidents: recent('incidents', 20).map(incidentView),
         payouts: recent('payouts', 60).map((p) => ({ ...p, owner: users[p.ownerId].name, phone: users[p.ownerId].phone, bank: users[p.ownerId].bank || '', trips: p.trips.map((t) => { const x = db.get('trips', t); return `${busName(db.get('buses', x.busId))} to ${name(x.stops.at(-1))}`; }) })),
         refunds: recent('refunds', 60), payments: recent('payments', 60), held: db.list('bookings', (b) => b.status === 'held' && live(b)).map((b) => ({ code: b.code, name: b.seats[0].name, phone: b.phone, total: b.total, method: b.method, holdUntil: b.holdUntil })),
-        buses: db.list('buses').map((b) => ({ ...b, owner: users[b.ownerId].name })), users: db.list('users').map(({ pin, ...u }) => u), devices: db.list('devices').map(({ key, ...d }) => d), messages: recent('messages', 60), log: recent('log', 60), config: cfg(),
+        buses: db.list('buses').map((b) => ({ ...b, owner: users[b.ownerId].name })), registry: R.all(), users: db.list('users').map(({ pin, ...u }) => u), devices: db.list('devices').map(({ key, ...d }) => d), messages: recent('messages', 60).map((m) => ({ ...m, body: m.body.replace(/PIN: \d{6}/, 'PIN: ******') })), log: recent('log', 60), config: cfg(),
         cash: { got, back, out, balance: got - back - out, agents: db.list('users', (u) => u.role === 'agent').map((u) => ({ id: u.id, name: u.name, due: agentDue(u.id) })) } }; }],
     statement: [OFFICE, ({ text: s }, a) => { // pasted bank statement: date, description with the booking code, amount
       const out = []; for (const raw of String(s || '').slice(0, 2e5).split(/\r?\n/)) { const line = raw.trim(); if (!line) continue; const codes = db.list('bookings', (b) => new RegExp(`(^|[^A-Z0-9])(BES[- ]?)?${b.code}(?![A-Z0-9])`).test(line.toUpperCase()));
@@ -355,10 +353,9 @@ export function createCore({ db, now = Date.now, randomBytes, hash = async (s) =
     refundPaid: [OFFICE, ({ id: i, ref }, a) => { const r = need('refunds', i, 'Refund'); if (r.status === 'open') no('The passenger has not asked for this money yet.'); if (r.status !== 'asked') no('This refund is already closed.'); if (r.kind === 'problem' && !r.okAt) no('Decide on this report first.'); Object.assign(r, { status: 'paid', ref: text(ref, 'the bank reference', 60), paidAt: now(), by: a.name }); db.put('refunds', r); log(a, 'Paid refund', { ref: r.ref, amount: r.amount }); sms(r.phone, `BES: ${N$(r.amount)} for ${r.code} was returned to you. Reference ${r.ref}.`, 'refund'); return r; }],
     refundDecide: [OFFICE, ({ id: i, amount, note }, a) => { const r = need('refunds', i, 'Refund'); if (r.kind !== 'problem' || r.status !== 'asked' || r.okAt) no('This report is already decided.'); const m = cents(amount), b = db.get('bookings', r.bookingId), tr = db.get('trips', b.tripId), max = b.paid - (b.refund || 0); if (m > max) no(`The most you can return is ${N$(max)}.`); note = text(note, 'the reason for your decision', 160);
       if (m) { b.refund = (b.refund || 0) + m; db.put('bookings', b); db.put('refunds', { ...r, amount: m, note, okAt: now(), okBy: a.name }); if (tr.released) settle(tr.ownerId); } else db.put('refunds', { ...r, status: 'declined', note, okBy: a.name }); log(a, m ? 'Approved refund' : 'Declined refund', { ref: r.code, amount: m, reason: note }); sms(r.phone, m ? `BES: ${N$(m)} was approved for ${r.code}. ${note}. We pay within ${cfg().refundDays} working days.` : `BES: your refund request for ${r.code} was not approved. ${note}. Questions: ${cfg().helpPhone}`, 'refund'); return { ok: true }; }],
-    approveBus: [OFFICE, ({ id: i, ok }, a) => { const b = need('buses', i, 'Bus'); b.approved = !!ok; db.put('buses', b); log(a, ok ? 'Approved bus' : 'Stopped bus', { ref: b.reg }); sms(db.get('users', b.ownerId).phone, `BES: ${busName(b)} ${ok ? 'is approved. You can open a trip.' : 'was stopped by the office. Please call us.'}`, 'bus'); return b; }],
     familyNow: [OFFICE, ({ id: i }, a) => { const n = need('incidents', i, 'Alarm'); if (n.status === 'cleared') no('This alarm was cleared.'); n.status = 'confirmed'; db.put('incidents', n); log(a, 'Confirmed accident', { ref: n.id }); tellFamily(n); return n; }],
-    addUser: [OFFICE, async ({ role, name: n, phone, pin, bank, ownerId, busId }, a) => { if (!['owner', 'driver', 'agent', 'admin'].includes(role)) no('Choose the type of account.'); phone = cleanPhone(phone); if (!/^\d{6}$/.test(String(pin))) no('The PIN must be 6 digits.'); const h = await hash(String(pin));
-      return db.tx(() => { if (db.list('users', (u) => u.phone === phone).length) no('This number already has an account.'); const u = { id: id('u'), t: now(), role, name: text(n, 'the name', 60), phone, pin: h, bank: text(bank, 'bank', 120, false) }; if (role === 'driver') { const b = need('buses', busId, 'Bus'); u.ownerId = b.ownerId; b.driverId = u.id; b.driver = u.name; b.driverPhone = phone; db.put('buses', b); } db.put('users', u); log(a, 'Added ' + role, { ref: u.name }); return { id: u.id }; }); }],
+    addUser: [OFFICE, async ({ role, name: n, phone, pin }, a) => { if (!['agent', 'admin'].includes(role)) no('Choose the type of account.'); phone = cleanPhone(phone); if (!/^\d{6}$/.test(String(pin))) no('The PIN must be 6 digits.'); const h = await hash(String(pin));
+      return db.tx(() => { if (db.list('users', (u) => u.phone === phone).length) no('This number already has an account.'); const u = { id: id('u'), t: now(), role, name: text(n, 'the name', 60), phone, pin: h }; db.put('users', u); log(a, 'Added ' + role, { ref: u.name }); return { id: u.id }; }); }],
     addDevice: [OFFICE, async ({ type, name: n, busId, town }, a) => { if (!['kiosk', 'tracker'].includes(type)) no('Choose kiosk or tracker.'); const key = secret() + secret(), h = await hash(key); return db.tx(() => { const d = { id: pick(8), type, t: now(), key: h, name: text(n, 'a name for the device', 60) }; if (type === 'tracker') d.busId = need('buses', busId, 'Bus').id; else d.town = TOWNS[town] ? town : no('Choose the town.'); db.put('devices', d); log(a, 'Added ' + type, { ref: d.name }); return { id: d.id, key }; }); }],
     removeDevice: [OFFICE, ({ id: i }, a) => { const d = need('devices', i, 'Device'); db.del('devices', d.id); log(a, 'Removed device', { ref: d.name }); return { ok: true }; }],
     setConfig: [OFFICE, (g, a) => { const c = cfg(), num = (k, lo, hi) => { if (g[k] !== undefined) { const v = Number(g[k]); if (!(v >= lo && v <= hi)) no(`Check the value for ${k}.`); c[k] = v; } }; num('commission', 0, 30); num('holdback', 0, 100); num('cancelFee', 0, 100); num('lateHours', 0, 48); num('problemHours', 1, 720); num('refundDays', 1, 60); num('refundAfterCall', 0, 100); num('bookingCutoff', 0, 120); num('familyDelay', 0, 30); num('quietMinutes', 5, 240); num('speedLimit', 40, 160);
@@ -380,7 +377,7 @@ export function createCore({ db, now = Date.now, randomBytes, hash = async (s) =
 
   function tick() {
     db.tx(() => {
-      const touched = new Set();
+      R.tick(); const touched = new Set();
       for (const b of db.list('bookings', (x) => x.status === 'held' && x.holdUntil <= now())) { drop(b, 'expired'); touched.add(b.tripId); }
       for (const t of touched) { const tr = db.get('trips', t); checkFull(tr); tellWatchers(tr); }
       for (const n of db.list('incidents', (x) => x.status === 'suspected' && !x.familyAt && now() - x.t >= cfg().familyDelay * MIN)) tellFamily(n);
@@ -388,12 +385,12 @@ export function createCore({ db, now = Date.now, randomBytes, hash = async (s) =
     });
   }
   return {
-    actions: A, takePayment: (p) => db.tx(() => takePayment(p)), tick, bookingByToken: (t) => byToken(t), bookingByCode: (c) => db.list('bookings', (b) => b.code === c)[0],
+    actions: A, saveDoc: R.saveDoc, docFor: R.docFor, takePayment: (p) => db.tx(() => takePayment(p)), tick, bookingByToken: (t) => byToken(t), bookingByCode: (c) => db.list('bookings', (b) => b.code === c)[0],
     isLive: live, config: cfg,
     async call(action, args = {}, actor = { role: 'public' }) {
       const a = Object.hasOwn(A, action) ? A[action] : no('Unknown request.', 404); if (a[0] && !a[0].includes(actor.role)) no(actor.role === 'public' ? 'Please sign in.' : 'You are not allowed to do this.', actor.role === 'public' ? 401 : 403);
       if (args === null || typeof args !== 'object') no('Bad request.'); return a[1].constructor.name === 'AsyncFunction' ? a[1](args, actor) : db.tx(() => a[1](args, actor));
     },
-    async login({ phone, pin }) { const p = cleanPhone(phone), u = db.list('users', (x) => x.phone === p)[0]; const ok = await verify(String(pin ?? ''), u?.pin ?? ''); if (!u || !ok) no('The number or PIN is not right.', 401); return u; },
+    async login({ phone, pin }) { const p = cleanPhone(phone), u = db.list('users', (x) => x.phone === p)[0]; const ok = await verify(String(pin ?? ''), u?.pin ?? ''); if (!u || !ok) no('The number or PIN is not right.', 401); if (u.role === 'driver' && u.stopped) no('This driver account was stopped. Please call BES.', 403); return u; },
   };
 }

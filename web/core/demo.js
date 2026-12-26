@@ -1,6 +1,7 @@
 // Example people, buses and trips, made by running the real rules through a few pretend hours.
 import { createCore } from './bes.js';
 import { routeOf, pointAt } from './route.js';
+import { PAPERS, needed } from './registry.js';
 
 const MIN = 60e3, HOUR = 60 * MIN;
 export const DEMO_USERS = { owner: '+264815550101', driver: '+264815550111', admin: '+264815550100', agent: '+264815550120' };
@@ -8,18 +9,29 @@ export const DEMO_PIN = '123456';
 const BRANDS = ['Okalongo Liner', 'Oshana Express', 'Kavango Star', 'Omuthiya Shuttle', 'Namib Coast Line', 'Welwitschia Travel', 'Southern Cross', 'Zambezi Liner', 'Etosha Connect'];
 const NAMES = `Selma Shikongo,Petrus Amukoto,Maria Haufiku,Johannes Iipinge,Frieda Nghipandulwa,Simon Hamutenya,Ndapewa Shilongo,Gerson Kahorere,Anna Muyongo,Lukas Nangombe,Helena Katjivena,Elias Sitali,Rauna Kapenda,David Swartbooi,Martha Goagoses,Tomas Iyambo,Saima Nuuyoma,Willem Beukes,Kaino Mbambo,Festus Uushona,Lahja Ekandjo,Josef Tjiueza,Emilia Hausiku,Paulus Namwandi,Loide Kambonde,Andreas Garises,Toini Shaanika,Moses Lifasi,Hilma Angula,Erastus Mwanyekele`.split(',');
 
+// A picture that stands in for a real document.
+export function exampleDoc(d) {
+  const p = PAPERS[d.of][d.kind], line = (y, t, s = 26) => `<text x="60" y="${y}" font-size="${s}" font-family="Arial" fill="#333436">${String(t).replace(/[^\w ,.()-]/g, ' ')}</text>`, date = (t) => new Date(t).toISOString().slice(0, 10);
+  const bus = '<g transform="translate(420 330) scale(7)"><path d="M-24 -20q0-8 8-8h32q8 0 8 8V18h-48z" fill="#da291c"/><path d="M-19 -19q0-4 4-4h30q4 0 4 4V0h-38z" fill="#fff"/><path d="M-24 10h48v8h-48z" fill="#a81b10"/><circle cx="-14" cy="19" r="6" fill="#333436"/><circle cx="14" cy="19" r="6" fill="#333436"/></g>';
+  return { type: 'image/svg+xml', data: btoa(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 560"><rect width="840" height="560" fill="#fffaf0" stroke="#6d6f71" stroke-width="6"/><rect width="840" height="90" fill="#f0b323"/>${line(58, p.label.toUpperCase(), 32)}${d.kind === 'photo' ? bus : [d.number && 'Number: ' + d.number, d.detail, d.issued && 'Issued: ' + date(d.issued), d.until && !d.issued && 'Valid until: ' + date(d.until)].filter(Boolean).map((t, i) => line(180 + i * 60, t)).join('')}<text x="420" y="500" font-size="44" font-family="Arial" font-weight="bold" fill="#da291c" text-anchor="middle">EXAMPLE, NOT A REAL DOCUMENT</text></svg>`) };
+}
+
 export async function seed(db, { now, randomBytes, hash = async (s) => s }) {
   let t = now(); const real = t, core = createCore({ db, now: () => t, randomBytes, hash });
   const pin = await hash(DEMO_PIN), user = (id, role, name, phone, x = {}) => { const u = { id, role, name, phone, pin, t: real - 90 * 24 * HOUR, ...x }; db.put('users', u); return u; };
   const admin = user('uadmin', 'admin', 'Ndeshi Hango', DEMO_USERS.admin);
   const own = [user('uown1', 'owner', 'Matheus Nekongo', DEMO_USERS.owner, { bank: 'Example Bank, account 000 111 222' }), user('uown2', 'owner', 'Christa Garoeb', '+264815550102', { bank: 'Example Bank, account 000 333 444' }), user('uown3', 'owner', 'Boniface Simasiku', '+264815550103', { bank: 'Example Bank, account 000 555 666' })];
   user('uagent', 'agent', 'Open Market desk', DEMO_USERS.agent);
-  const bus = (id, o, reg, name, colour, seats, driver, k, approved = true) => { db.put('buses', { id, brand: BRANDS[k - 1], ownerId: own[o].id, reg, name, colour, seats, driver, driverPhone: `+2648155502${String(k).padStart(2, '0')}`, permit: `EX-${4100 + k * 7}`, permitUntil: real + (150 + k * 20) * 24 * HOUR, fitUntil: real + (60 + k * 15) * 24 * HOUR, approved, t: real - 60 * 24 * HOUR });
+  let pn = 0; const papers = (of, row, status, x = {}) => { for (const k of needed(of, row)) { const p = PAPERS[of][k], d = { id: 'doc' + ++pn, t: real - 40 * 24 * HOUR, of, ref: row.id, ownerId: of === 'owner' ? row.id : row.ownerId, kind: k, status, by: 'Example', number: p.number ? `EX-${2000 + pn * 7}` : '', detail: p.detail ? 'Windhoek to the northern regions and back' : '', type: 'image/svg+xml', size: 1000 }; if (p.date === 'issued') { d.issued = real - 30 * 24 * HOUR; if (p.renew) d.until = d.issued + p.renew; } else if (p.date === 'until') d.until = real + (x[k] || 150 + pn % 9 * 20) * 24 * HOUR; db.put('docs', d); } };
+  for (const o of own) { Object.assign(o, { kind: 'person', town: 'Windhoek', address: '1 Example Street', source: 'online', approvedAt: o.t }); db.put('users', o); papers('owner', o, 'ok'); }
+  const bus = (id, o, reg, name, colour, seats, driver, k, approved = true) => { db.put('buses', { id, brand: BRANDS[k - 1], ownerId: own[o].id, reg, name, colour, seats, gvm: seats > 40 ? 19000 : seats > 16 ? 5500 : 3200, driver, driverId: id === 'v1' ? 'udrv' : 'dr' + k, driverPhone: id === 'v1' ? DEMO_USERS.driver : `+2648155502${String(k).padStart(2, '0')}`, approved, source: approved ? 'online' : 'paper', formNo: approved ? '' : 'B-0012', t: real - 60 * 24 * HOUR });
+    const b = db.get('buses', id), d = { id: b.driverId, ownerId: b.ownerId, t: b.t, name: driver, phone: b.driverPhone, dob: real - (29 + k * 2) * 365.25 * 24 * HOUR, code: seats > 40 ? 'C' : 'C1', approved, source: b.source, formNo: approved ? '' : 'D-0031' }; if (!approved) { b.driverId = ''; b.driver = ''; b.driverPhone = ''; db.put('buses', b); } db.put('drivers', d); papers('bus', b, approved ? 'ok' : 'waiting', id === 'v3' ? { disc: 12, roadworthy: 12 } : {}); papers('driver', d, approved ? 'ok' : 'waiting');
     if (approved) db.put('devices', { id: 'trk' + id, type: 'tracker', name: `Tracker ${reg}`, busId: id, key: '-', t: real - 50 * 24 * HOUR, seen: real }); };
   bus('v1', 0, 'N 1201 SH', 'Toyota Coaster', 'White', 22, 'Abed Shivute', 1); bus('v2', 0, 'N 3340 SH', 'Toyota Coaster', 'Silver', 22, 'Tangeni Aushona', 2); bus('v3', 0, 'N 8825 W', 'Toyota Quantum', 'White', 14, 'Ismael Nakale', 3); bus('v4', 0, 'N 5107 SH', 'Mercedes Sprinter', 'Blue', 18, 'Vilho Ashipala', 4, false);
   bus('v5', 1, 'N 1702 WB', 'Toyota Quantum', 'White', 14, 'Ruben Gurirab', 5); bus('v6', 1, 'N 2218 W', 'Iveco Daily', 'White', 22, 'Eliaser Dausab', 6); bus('v7', 1, 'N 9034 W', 'Toyota Quantum', 'Red', 14, 'Hendrik Witbooi', 7);
   bus('v8', 2, 'N 6610 KA', 'Scania coach', 'Yellow', 44, 'Kachana Mutelo', 8); bus('v9', 2, 'N 4471 R', 'Toyota Coaster', 'White', 22, 'Sikongo Kudumo', 9);
-  db.put('users', { ...user('udrv', 'driver', 'Abed Shivute', DEMO_USERS.driver), ownerId: 'uown1' }); db.put('buses', { ...db.get('buses', 'v1'), driverId: 'udrv' });
+  papers('owner', user('uapp', 'applicant', 'Sakaria Haimbodi', '+264815550130', { kind: 'person', town: 'Outapi', address: '2 Example Street', fleet: 2, source: 'online', bank: 'Example Bank, account 000 777 888', sentAt: real - 5 * HOUR }), 'waiting');
+  db.put('users', { ...user('udrv', 'driver', 'Abed Shivute', DEMO_USERS.driver), ownerId: 'uown1' });
   for (const [id, name, town] of [['ksk1', 'Kiosk, Windhoek mall', 'windhoek'], ['ksk2', 'Kiosk, Oshakati mall', 'oshakati'], ['ksk3', 'Kiosk, Rundu market', 'rundu']]) db.put('devices', { id, type: 'kiosk', name, town, key: '-', t: real - 40 * 24 * HOUR, seen: real - (id === 'ksk3' ? 3 * HOUR : MIN), paper: id !== 'ksk2', info: 'Door closed, 41 C' });
 
   let n = 0; const sys = (o) => own[o], person = () => { const k = n++; return { name: NAMES[k % NAMES.length], phone: `+26481555${String(1000 + k)}` }; };

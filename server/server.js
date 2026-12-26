@@ -1,6 +1,6 @@
 // BES server: web pages, API, sign-in, DPO Pay, SMS and backups. Needs Node 24 or newer, no packages.
 import { createServer } from 'node:http';
-import { readFile, mkdir, readdir, unlink } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, readdir, unlink, stat } from 'node:fs/promises';
 import { mkdirSync } from 'node:fs';
 import { randomBytes, scrypt, timingSafeEqual, createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { createCore, BesError, cleanPhone } from '../web/core/bes.js';
 import { createStore } from '../web/core/store.js';
-import { seed, step } from '../web/core/demo.js';
+import { seed, step, exampleDoc } from '../web/core/demo.js';
 import { createDpo } from './dpo.js';
 
 const E = process.env, ROOT = fileURLToPath(new URL('..', import.meta.url)), WEB = join(ROOT, 'web');
@@ -52,7 +52,17 @@ async function checkDpo(b) {
   if (!b?.dpoToken) return; const r = await dpo.verify(b.dpoToken);
   if (r.paid && r.currency === 'NAD' && r.amount > 0) core.takePayment({ code: b.code, amount: r.amount, method: 'dpo', extId: 'dpo:' + b.dpoToken, note: r.approval });
 }
-const EXTRA = { // requests that need the network or the session
+// ---------- documents: kept outside the web folder, given only to their owner and the office ----------
+const DOCS = join(DATA, 'docs'), memory = new Map(); mkdirSync(DOCS, { recursive: true, mode: 0o700 });
+const fileType = (b) => b.length < 100 ? null : b.subarray(0, 3).equals(Buffer.from([255, 216, 255])) ? 'image/jpeg' : b.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex')) ? 'image/png' : b.subarray(0, 5).toString() === '%PDF-' ? 'application/pdf' : null; // by content, not by name
+async function sweepDocs() { if (DEMO) return; const used = new Set(db.list('docs').map((d) => d.file)); for (const f of await readdir(DOCS)) if (!used.has(f) && Date.now() - (await stat(join(DOCS, f))).mtimeMs > 3600e3) await unlink(join(DOCS, f)); }
+const EXTRA = { // requests that need the network, files or the session
+  async docPut(g, a) {
+    if (!['owner', 'applicant', 'admin'].includes(a.role)) throw new BesError('Please sign in.', 401); const b = Buffer.from(String(g.data || ''), 'base64'), type = fileType(b); if (!type) throw new BesError('Use a JPG, PNG or PDF file.'); if (b.length > 3e6) throw new BesError('This file is too big. The limit is 3 MB.');
+    const name = randomBytes(18).toString('hex'); if (DEMO) { memory.set(name, b); if (memory.size > 40) memory.delete(memory.keys().next().value); } else await writeFile(join(DOCS, name), b, { mode: 0o600 });
+    try { return core.saveDoc(g, { name, type, size: b.length }, a); } catch (e) { memory.delete(name); if (!DEMO) await unlink(join(DOCS, name)).catch(() => {}); throw e; }
+  },
+  async docFile({ id }, a) { const d = db.tx(() => core.docFor(id, a)); if (DEMO) return memory.has(d.file) ? { type: d.type, data: memory.get(d.file).toString('base64') } : exampleDoc(d); return { type: d.type, data: (await readFile(join(DOCS, d.file)).catch(() => { throw new BesError('The file is missing.', 404); })).toString('base64') }; },
   async ping() { return { demo: DEMO, dpo: dpo.ready, now: Date.now(), tiles: TILES }; },
   async meta(g, a) { const m = await core.call('meta', g, a); m.methods = { ...m.methods, dpo: m.methods.dpo && (dpo.ready || DEMO) }; return m; },
   async login(g, a, req, res) { limit('in:' + req.ip, 20, 15 * 60e3); limit('ph:' + cleanPhone(g.phone), 6, 15 * 60e3); const u = await core.login(g), t = randomBytes(32).toString('base64url'); db.put('sessions', { id: sha(t), userId: u.id, end: Date.now() + 12 * 3600e3 }); res.setHeader('Set-Cookie', cookie(t, 12 * 3600)); return { name: u.name, role: u.role }; },
@@ -70,20 +80,20 @@ const EXTRA = { // requests that need the network or the session
 };
 
 const READ = new Set(['ping', 'meta', 'live', 'trip', 'follow', 'booking', 'me']);
-const LIMITS = { find: [10, 60e3], book: [12, 60e3], watch: [6, 60e3], payStart: [12, 60e3], payCheck: [30, 60e3] };
+const LIMITS = { apply: [20, 3600e3], docPut: [80, 600e3], find: [10, 60e3], book: [12, 60e3], watch: [6, 60e3], payStart: [12, 60e3], payCheck: [30, 60e3] };
 async function api(action, req, res) {
   if (req.method !== 'POST' || !String(req.headers['content-type']).startsWith('application/json')) throw new BesError('Use POST with JSON.', 405);
   const actor = await actorOf(req); if (READ.has(action)) limit('read:' + req.ip, 20000, 60e3); else limit('all:' + (actor.role === 'public' ? req.ip : actor.id), 600, 60e3); // thousands of phones can share one address on a cellphone network
   if (actor.renew) { const c = /(?:^|;\s*)bes=([\w-]+)/.exec(req.headers.cookie)[1]; db.put('sessions', { ...db.get('sessions', actor.session), end: Date.now() + 12 * 3600e3 }); res.setHeader('Set-Cookie', cookie(c, 12 * 3600)); } // a driver on a long trip stays signed in
   if (Object.hasOwn(LIMITS, action)) limit(action + ':' + (actor.role === 'device' ? actor.id : req.ip), ...LIMITS[action]);
-  let body = ''; for await (const c of req) { body += c; if (body.length > 3e5) throw new BesError('Too much data.', 413); }
+  let body = ''; const most = action === 'docPut' && actor.role !== 'public' ? 4.3e6 : 3e5; for await (const c of req) { body += c; if (body.length > most) throw new BesError('Too much data.', 413); }
   let args; try { args = JSON.parse(body || '{}'); } catch { throw new BesError('Bad JSON.'); } if (!args || typeof args !== 'object') throw new BesError('Bad request.');
   if ((action === 'book' || action === 'method') && args.method === 'dpo' && !dpo.ready && !DEMO) throw new BesError('Card payment is not available now. Choose another way to pay.');
   return Object.hasOwn(EXTRA, action) ? EXTRA[action](args, actor, req, res) : core.call(action, args, actor);
 }
 
 // ---------- web pages ----------
-const TYPE = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png' };
+const TYPE = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.pdf': 'application/pdf' };
 const HEAD = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', 'Permissions-Policy': 'geolocation=(self), camera=(self)', 'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: " + TILE_HOST + "; base-uri 'none'; form-action 'self'; frame-ancestors 'none'", ...(HTTPS ? { 'Strict-Transport-Security': 'max-age=31536000' } : {}) };
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x'); req.ip = (E.TRUST_PROXY === '1' && String(req.headers['x-forwarded-for'] || '').split(',').pop().trim()) || req.socket.remoteAddress;
@@ -121,7 +131,7 @@ if (add > 0) {
   await core.call('addUser', { role: 'admin', name: n, phone, pin }, { role: 'admin', name: 'Setup' }).then(() => console.log(`Office account ready. Number: ${phone}  PIN: ${pin}\nSign in and change the PIN.`), (e) => { console.error(e.message); process.exitCode = 1; });
 } else {
   if (DEMO) await seed(db, { now: Date.now, randomBytes, hash });
-  every(5e3, () => DEMO ? step(core, db, Date.now()) : core.tick()); every(4e3, sendSms); every(60e3, sweepDpo); every(24 * 3600e3, backup); if (!DEMO) await backup();
+  every(5e3, () => DEMO ? step(core, db, Date.now()) : core.tick()); every(4e3, sendSms); every(60e3, sweepDpo); every(24 * 3600e3, backup); every(3600e3, sweepDocs); if (!DEMO) await backup();
   every(3600e3, () => db.list('sessions', (s) => s.end < Date.now()).forEach((s) => db.del('sessions', s.id)));
   server.listen(PORT, () => console.log(`BES ${DEMO ? 'demo ' : ''}is running at ${SITE}${dpo.ready ? '' : '  (DPO not set up)'}${E.SMS_URL ? '' : '  (SMS not set up)'}`));
   for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { server.close(); sql.close(); process.exit(0); });

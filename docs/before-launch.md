@@ -51,7 +51,7 @@ Fares on public transport are regulated. In May 2026 the minister announced a 15
 - Agree with the MVA Fund (9682) and the police (10111) how you will report a possible accident. BES does not call them automatically.
 - Crash detection is an extra. It can miss a crash and it can give a false alarm. Never sell it as a guarantee.
 - Drivers must agree to being tracked, and passengers must be told what is stored: name, phone, trip, and the family number.
-- Check each bus's permit, roadworthy certificate and insurance before pressing Approve.
+- Decide who checks registrations, and confirm the document list in [registration.md](registration.md) with the Roads Authority. BES will hold copies of IDs and licences, so also ask a lawyer about privacy duties.
 
 ## 6. Start small
 
