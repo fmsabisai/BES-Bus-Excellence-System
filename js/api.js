@@ -1,6 +1,6 @@
 // Talks to the BES server. Where there is no server (GitHub Pages), it runs the same rules in this browser with example data.
 let mode = null, core, db, stepDemo, seedDemo;
-const KEY = 'bes-demo-1', rnd = (n) => crypto.getRandomValues(new Uint8Array(n));
+const KEY = 'bes-demo-2', rnd = (n) => crypto.getRandomValues(new Uint8Array(n));
 const skip = () => Number(localStorage.getItem('bes-skip') || 0);
 export const now = () => Date.now() + (mode?.local ? skip() : mode?.shift || 0);
 
