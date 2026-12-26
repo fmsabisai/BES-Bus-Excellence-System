@@ -5,6 +5,7 @@ import { routeOf, pointAt } from './route.js';
 const MIN = 60e3, HOUR = 60 * MIN;
 export const DEMO_USERS = { owner: '+264815550101', driver: '+264815550111', admin: '+264815550100', agent: '+264815550120' };
 export const DEMO_PIN = '123456';
+const BRANDS = ['Okalongo Liner', 'Oshana Express', 'Kavango Star', 'Omuthiya Shuttle', 'Namib Coast Line', 'Welwitschia Travel', 'Southern Cross', 'Zambezi Liner', 'Etosha Connect'];
 const NAMES = `Selma Shikongo,Petrus Amukoto,Maria Haufiku,Johannes Iipinge,Frieda Nghipandulwa,Simon Hamutenya,Ndapewa Shilongo,Gerson Kahorere,Anna Muyongo,Lukas Nangombe,Helena Katjivena,Elias Sitali,Rauna Kapenda,David Swartbooi,Martha Goagoses,Tomas Iyambo,Saima Nuuyoma,Willem Beukes,Kaino Mbambo,Festus Uushona,Lahja Ekandjo,Josef Tjiueza,Emilia Hausiku,Paulus Namwandi,Loide Kambonde,Andreas Garises,Toini Shaanika,Moses Lifasi,Hilma Angula,Erastus Mwanyekele`.split(',');
 
 export async function seed(db, { now, randomBytes, hash = async (s) => s }) {
@@ -13,7 +14,7 @@ export async function seed(db, { now, randomBytes, hash = async (s) => s }) {
   const admin = user('uadmin', 'admin', 'Ndeshi Hango', DEMO_USERS.admin);
   const own = [user('uown1', 'owner', 'Matheus Nekongo', DEMO_USERS.owner, { bank: 'Example Bank, account 000 111 222' }), user('uown2', 'owner', 'Christa Garoeb', '+264815550102', { bank: 'Example Bank, account 000 333 444' }), user('uown3', 'owner', 'Boniface Simasiku', '+264815550103', { bank: 'Example Bank, account 000 555 666' })];
   user('uagent', 'agent', 'Open Market desk', DEMO_USERS.agent);
-  const bus = (id, o, reg, name, colour, seats, driver, k, approved = true) => { db.put('buses', { id, ownerId: own[o].id, reg, name, colour, seats, driver, driverPhone: `+2648155502${String(k).padStart(2, '0')}`, permit: `EX-${4100 + k * 7}`, permitUntil: real + (150 + k * 20) * 24 * HOUR, fitUntil: real + (60 + k * 15) * 24 * HOUR, approved, t: real - 60 * 24 * HOUR });
+  const bus = (id, o, reg, name, colour, seats, driver, k, approved = true) => { db.put('buses', { id, brand: BRANDS[k - 1], ownerId: own[o].id, reg, name, colour, seats, driver, driverPhone: `+2648155502${String(k).padStart(2, '0')}`, permit: `EX-${4100 + k * 7}`, permitUntil: real + (150 + k * 20) * 24 * HOUR, fitUntil: real + (60 + k * 15) * 24 * HOUR, approved, t: real - 60 * 24 * HOUR });
     if (approved) db.put('devices', { id: 'trk' + id, type: 'tracker', name: `Tracker ${reg}`, busId: id, key: '-', t: real - 50 * 24 * HOUR, seen: real }); };
   bus('v1', 0, 'N 1201 SH', 'Toyota Coaster', 'White', 22, 'Abed Shivute', 1); bus('v2', 0, 'N 3340 SH', 'Toyota Coaster', 'Silver', 22, 'Tangeni Aushona', 2); bus('v3', 0, 'N 8825 W', 'Toyota Quantum', 'White', 14, 'Ismael Nakale', 3); bus('v4', 0, 'N 5107 SH', 'Mercedes Sprinter', 'Blue', 18, 'Vilho Ashipala', 4, false);
   bus('v5', 1, 'N 1702 WB', 'Toyota Quantum', 'White', 14, 'Ruben Gurirab', 5); bus('v6', 1, 'N 2218 W', 'Iveco Daily', 'White', 22, 'Eliaser Dausab', 6); bus('v7', 1, 'N 9034 W', 'Toyota Quantum', 'Red', 14, 'Hendrik Witbooi', 7);
@@ -43,7 +44,8 @@ export async function seed(db, { now, randomBytes, hash = async (s) => s }) {
 // Move every example bus along its road, as its tracker would report it.
 export function step(core, db, t) {
   for (const tr of db.list('trips', (x) => x.status === 'departed')) {
-    const r = routeOf(tr.stops); let at = tr.last?.t ?? tr.departedAt, km = tr.km || 0; const pts = [], reached = { ...tr.reached }; const gap = Math.max(20e3, Math.min(2 * MIN, (t - at) / 150));
+    if (tr.last?.by === 'phone' && t - tr.last.t < 2 * MIN) continue; // a real phone is moving this bus
+    const r = routeOf(tr.stops); let at = tr.last?.t ?? tr.departedAt, km = tr.km || 0; const pts = [], reached = { ...tr.reached }; const gap = Math.max(4900, Math.min(2 * MIN, (t - at) / 6));
     while (at + gap <= t && pts.length < 200) {
       at += gap; const stop = Object.entries(reached).find(([i, s]) => +i && at - s < 7 * MIN && Math.abs(r.stopKm[i] - km) < 2), kmh = stop ? 0 : 92 + 9 * Math.sin(km / 7);
       km = Math.min(r.km, km + kmh * gap / HOUR); r.stopKm.forEach((k, i) => { if (i && !reached[i] && km >= k - 1.5) reached[i] = at; });

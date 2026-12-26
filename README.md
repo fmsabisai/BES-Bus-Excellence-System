@@ -36,7 +36,7 @@ The `web` folder also works alone on GitHub Pages as an example: the same rules 
 4. The owner drives to the open market and calls boarding. Everyone gets an SMS with the place and time.
 5. The driver checks tickets by scanning or typing the code, then leaves. 80% of the owner's money is released now, and the rest when the bus arrives.
 6. When someone gets off in a town, that seat is sold again **from that town onwards**, while the bus is still on its way there. The page shows when the bus arrives.
-7. Family sees the bus on the map until the passenger arrives. A strong impact or a tipped bus raises an alarm.
+7. Family sees the bus move on a live street map until the passenger arrives, with the distance left and arrival time. The position comes from the bus tracker or the driver's phone. A strong impact or a tipped bus raises an alarm.
 8. A passenger who wants money back asks for it on the ticket page. The rules decide the amount, and the office pays it.
 
 ## What is in here
@@ -56,8 +56,8 @@ The `web` folder also works alone on GitHub Pages as an example: the same rules 
 npm test
 ```
 
-This checks the rules and the real server, including double booking, late and repeated payments, refunds, payouts and who may do what. `test/browser.cjs` walks through every page in Chrome, and `firmware/tracker/test` checks the crash detection with made-up movements.
+This checks the rules and the real server, including double booking, late and repeated payments, refunds, payouts and who may do what. `test/browser.cjs` walks through every page in Chrome, `test/live.cjs` tests live tracking with two phones, and `firmware/tracker/test` checks the crash detection with made-up movements.
 
 ## Credits
 
-Road shapes: © OpenStreetMap contributors, [ODbL](https://www.openstreetmap.org/copyright). Outline of Namibia: Natural Earth. QR codes: [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) by Kazuhiko Arase, MIT licence.
+Road shapes: © OpenStreetMap contributors, [ODbL](https://www.openstreetmap.org/copyright). Outline of Namibia: Natural Earth. Map pictures: OpenStreetMap. Map library: [Leaflet](https://leafletjs.com), BSD-2 licence. QR codes: [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) by Kazuhiko Arase, MIT licence.

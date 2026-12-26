@@ -128,3 +128,16 @@ test('problem on the road: reported once, decided by the office, taken from the 
   await bad(w.call('refundPaid', { id: r.id, ref: 'X' }, ADMIN), /Decide/); await bad(w.call('refundDecide', { id: r.id, amount: 50000, note: 'n' }, ADMIN), /most you can/); await bad(w.call('refundDecide', { id: r.id, amount: 1, note: 'n' }, OWNER), /not allowed/); const before = w.db.list('payouts')[0].amount; await w.call('refundDecide', { id: r.id, amount: 20000, note: 'Half the trip' }, ADMIN); assert.equal(w.db.list('payouts')[0].amount, before - 15200); await w.call('refundPaid', { id: r.id, ref: 'X' }, ADMIN);
   await w.drive(723); w.t += 49 * HOUR; await bad(w.call('report', { token: b.token, reason: 'late', ...TO }), /48 hours/);
 });
+
+test('bus name and driver: everyone sees the bus, only paid passengers and family see the driver', async () => {
+  const w = await world({ seats: 2, config: {} }); w.db.put('buses', { ...w.db.get('buses', 'b1'), brand: 'Okalongo Liner', driver: 'Abed Shivute' });
+  const pub = await w.call('trip', { id: w.trip }); assert.equal(pub.bus.brand, 'Okalongo Liner'); assert.equal(pub.bus.reg, 'N 1 W'); assert.ok(!JSON.stringify([pub, await w.call('live'), await w.call('search', { from: 'windhoek', to: 'oshakati' })]).includes('Shivute'));
+  const h = await w.call('book', { tripId: w.trip, from: 'windhoek', to: 'oshakati', names: ['X'], phone: '0811234999', method: 'transfer' }); assert.equal(h.driver, null, 'not before paying');
+  const a = await w.sold(), v = await w.call('booking', { token: a.token }); assert.deepEqual(v.driver, { name: 'Abed Shivute', phone: '+264811111113' }); assert.equal((await w.call('follow', { share: v.share })).driver.name, 'Abed Shivute'); assert.ok(w.db.list('messages').some((m) => m.kind === 'ticket' && m.body.includes('Okalongo Liner (N 1 W)')));
+});
+
+test('people counted at every stage', async () => {
+  const w = await world({ seats: 4, config: {} }), n = async () => (await w.call('trip', { id: w.trip })).people; assert.deepEqual(await n(), { need: 4, held: 0, on: 0, off: 0, wait: 0 });
+  await w.sold(); await w.sold({ to: 'tsumeb' }); await w.call('book', { tripId: w.trip, from: 'windhoek', to: 'oshakati', names: ['X'], phone: '0811234999', method: 'transfer' }); assert.deepEqual(await n(), { need: 2, held: 1, on: 0, off: 0, wait: 2 });
+  w.t += 3 * HOUR; w.core.tick(); assert.equal((await n()).held, 0); await w.sold(); await w.sold(); assert.equal((await n()).need, 0); await w.go(); assert.equal((await n()).on, 4); await w.drive(440); const x = await n(); assert.equal(x.on, 3); assert.equal(x.off, 1);
+});

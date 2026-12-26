@@ -50,10 +50,10 @@ export function place(route, p) { // nearest place on the road: {km, off}
   for (let i = 1; i < route.line.length; i++) {
     const a = route.line[i - 1], b = route.line[i], dx = (b[0] - a[0]) * c, dy = b[1] - a[1], L = dx * dx + dy * dy || 1e-12;
     const f = Math.max(0, Math.min(1, ((p[0] - a[0]) * c * dx + (p[1] - a[1]) * dy) / L));
-    const off = kmApart([a[0] + (b[0] - a[0]) * f, a[1] + dy * f], p);
+    const ex = (p[0] - a[0]) * c - dx * f, ey = p[1] - a[1] - dy * f, off = ex * ex + ey * ey;
     if (off < best.off) best = { off, km: route.at[i - 1] + (route.at[i] - route.at[i - 1]) * f };
   }
-  return best;
+  return { km: best.km, off: Math.sqrt(best.off) * rad * 6371 };
 }
 
 export const SPEED = 90, STOP_MIN = 8; // planning speed in km/h, and minutes spent at each town on the way

@@ -61,11 +61,19 @@ BES never sends money by itself. The office makes the bank payment and enters th
 
 ## Tracking and arrival time
 
-The tracker sends a position every 15 seconds. The server finds the nearest point on the stored road, which gives the distance covered. Arrival time = distance left ÷ the bus's own average speed (between 60 and 110 km/h) + 8 minutes for each town on the way. Within 1.5 km of a town the bus counts as arrived there, and passengers for that town are marked as off.
+The tracker sends a position every 15 seconds. The driver's phone can do the same work every 5 seconds: the driver opens the trip and presses **Track with this phone**. Without signal, positions are kept on the device and sent later. Pages ask for news every 5 seconds, and the bus glides from its last reported place to the new one. The page never guesses ahead: it shows only places the bus has really been.
 
-If the tracker fails, the driver's phone can send positions, or the driver presses "We are at Otavi".
+A phone sends only while the BES page is open and the screen is on. That is a limit of web pages. A tracker has no such limit, so use one for daily service.
+
+The street picture comes from a map provider, which sees the viewer's internet address and the part of the map they look at. The road, towns and bus are drawn by BES, so tracking still works if the picture does not load.
+
+ The server finds the nearest point on the stored road, which gives the distance covered. Arrival time = distance left ÷ the bus's own average speed (between 60 and 110 km/h) + 8 minutes for each town on the way. Within 1.5 km of a town the bus counts as arrived there, and passengers for that town are marked as off.
+
+If neither can send, the driver presses "We are at Otavi".
 
 The family link is long and random, shows only the first name and the bus, can be replaced at any time and closes two hours after arrival.
+
+Everyone can see the bus name and number plate and how many people are booked or on board. The driver's name and number are shown only to passengers who have paid and to their family.
 
 ## Accident alarm
 

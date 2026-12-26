@@ -14,6 +14,7 @@ import { createDpo } from './dpo.js';
 
 const E = process.env, ROOT = fileURLToPath(new URL('..', import.meta.url)), WEB = join(ROOT, 'web');
 const PORT = Number(E.PORT || 8080), DEMO = E.BES_DEMO === '1', SITE = (E.PUBLIC_URL || `http://localhost:${PORT}`).replace(/\/?$/, '/');
+const TILES = { url: E.MAP_TILES || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', credit: E.MAP_CREDIT || '&copy; OpenStreetMap contributors' }, TILE_HOST = (/^https:\/\/[^/]+/.exec(TILES.url)?.[0] || '').replace('{s}', '*');
 const DATA = E.BES_DATA || join(ROOT, 'data'), HTTPS = SITE.startsWith('https:');
 mkdirSync(DATA, { recursive: true });
 
@@ -42,7 +43,7 @@ async function actorOf(req) {
   const dev = req.headers['x-device'], key = req.headers['x-key'];
   if (dev && key) { const d = db.get('devices', String(dev)); const fast = sha(dev + key); if (!d || (knownKeys.get(fast) !== d.key && !(await verify(String(key), d.key)))) throw new BesError('Device not known.', 401); knownKeys.set(fast, d.key); return { role: 'device', id: d.id, name: d.name }; }
   const c = /(?:^|;\s*)bes=([\w-]+)/.exec(req.headers.cookie || ''), s = c && db.get('sessions', sha(c[1])), u = s && s.end > Date.now() && db.get('users', s.userId);
-  return u ? { id: u.id, role: u.role, name: u.name, ownerId: u.ownerId, session: s.id } : { role: 'public' };
+  return u ? { id: u.id, role: u.role, name: u.name, ownerId: u.ownerId, session: s.id, renew: ['owner', 'driver'].includes(u.role) && s.end - Date.now() < 11 * 3600e3 } : { role: 'public' };
 }
 const cookie = (v, age) => `bes=${v}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${age}${HTTPS ? '; Secure' : ''}`;
 
@@ -52,7 +53,7 @@ async function checkDpo(b) {
   if (r.paid && r.currency === 'NAD' && r.amount > 0) core.takePayment({ code: b.code, amount: r.amount, method: 'dpo', extId: 'dpo:' + b.dpoToken, note: r.approval });
 }
 const EXTRA = { // requests that need the network or the session
-  async ping() { return { demo: DEMO, dpo: dpo.ready }; },
+  async ping() { return { demo: DEMO, dpo: dpo.ready, now: Date.now(), tiles: TILES }; },
   async meta(g, a) { const m = await core.call('meta', g, a); m.methods = { ...m.methods, dpo: m.methods.dpo && (dpo.ready || DEMO) }; return m; },
   async login(g, a, req, res) { limit('in:' + req.ip, 20, 15 * 60e3); limit('ph:' + cleanPhone(g.phone), 6, 15 * 60e3); const u = await core.login(g), t = randomBytes(32).toString('base64url'); db.put('sessions', { id: sha(t), userId: u.id, end: Date.now() + 12 * 3600e3 }); res.setHeader('Set-Cookie', cookie(t, 12 * 3600)); return { name: u.name, role: u.role }; },
   async logout(g, a, req, res) { if (a.session) db.del('sessions', a.session); res.setHeader('Set-Cookie', cookie('', 0)); return { ok: true }; },
@@ -68,10 +69,12 @@ const EXTRA = { // requests that need the network or the session
   async demoPay({ token }) { if (!DEMO) throw new BesError('Not available.', 404); const b = core.bookingByToken(token); core.takePayment({ code: b.code, amount: b.total, method: b.method, extId: 'demo:' + b.id }); return core.call('booking', { token }); },
 };
 
+const READ = new Set(['ping', 'meta', 'live', 'trip', 'follow', 'booking', 'me']);
 const LIMITS = { find: [10, 60e3], book: [12, 60e3], watch: [6, 60e3], payStart: [12, 60e3], payCheck: [30, 60e3] };
 async function api(action, req, res) {
   if (req.method !== 'POST' || !String(req.headers['content-type']).startsWith('application/json')) throw new BesError('Use POST with JSON.', 405);
-  const actor = await actorOf(req); limit('all:' + (actor.role === 'device' ? actor.id : req.ip), 600, 60e3);
+  const actor = await actorOf(req); if (READ.has(action)) limit('read:' + req.ip, 20000, 60e3); else limit('all:' + (actor.role === 'public' ? req.ip : actor.id), 600, 60e3); // thousands of phones can share one address on a cellphone network
+  if (actor.renew) { const c = /(?:^|;\s*)bes=([\w-]+)/.exec(req.headers.cookie)[1]; db.put('sessions', { ...db.get('sessions', actor.session), end: Date.now() + 12 * 3600e3 }); res.setHeader('Set-Cookie', cookie(c, 12 * 3600)); } // a driver on a long trip stays signed in
   if (Object.hasOwn(LIMITS, action)) limit(action + ':' + (actor.role === 'device' ? actor.id : req.ip), ...LIMITS[action]);
   let body = ''; for await (const c of req) { body += c; if (body.length > 3e5) throw new BesError('Too much data.', 413); }
   let args; try { args = JSON.parse(body || '{}'); } catch { throw new BesError('Bad JSON.'); } if (!args || typeof args !== 'object') throw new BesError('Bad request.');
@@ -81,7 +84,7 @@ async function api(action, req, res) {
 
 // ---------- web pages ----------
 const TYPE = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png' };
-const HEAD = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', 'Permissions-Policy': 'geolocation=(self), camera=(self)', 'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'", ...(HTTPS ? { 'Strict-Transport-Security': 'max-age=31536000' } : {}) };
+const HEAD = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', 'Permissions-Policy': 'geolocation=(self), camera=(self)', 'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: " + TILE_HOST + "; base-uri 'none'; form-action 'self'; frame-ancestors 'none'", ...(HTTPS ? { 'Strict-Transport-Security': 'max-age=31536000' } : {}) };
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x'); req.ip = (E.TRUST_PROXY === '1' && String(req.headers['x-forwarded-for'] || '').split(',').pop().trim()) || req.socket.remoteAddress;
   for (const [k, v] of Object.entries(HEAD)) res.setHeader(k, v);
@@ -93,7 +96,7 @@ const server = createServer(async (req, res) => {
     }
     if (!['GET', 'HEAD'].includes(req.method)) throw new BesError('Not allowed.', 405);
     let p; try { p = normalize(decodeURIComponent(url.pathname)); } catch { throw new BesError('Not found.', 404); } const f = join(WEB, p.endsWith(sep) || p === '/' ? p + 'index.html' : p); if (!f.startsWith(WEB + sep)) throw new BesError('Not found.', 404);
-    const data = await readFile(f).catch(() => { throw new BesError('Page not found.', 404); }); res.writeHead(200, { 'Content-Type': TYPE[extname(f)] || 'application/octet-stream', 'Cache-Control': 'no-cache' }); res.end(req.method === 'HEAD' ? undefined : data);
+    const data = await readFile(f).catch(() => { throw new BesError('Page not found.', 404); }); res.writeHead(200, { 'Content-Type': TYPE[extname(f)] || 'application/octet-stream', 'Cache-Control': p.includes('vendor') ? 'public, max-age=604800' : 'no-cache' }); res.end(req.method === 'HEAD' ? undefined : data);
   } catch (e) {
     const known = e instanceof BesError; if (!known) console.error(new Date().toISOString(), req.url.split('?')[0], e);
     if (!res.headersSent) res.writeHead(known ? e.status : 500, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify({ error: known ? e.message : 'Something went wrong. Please try again.' }));

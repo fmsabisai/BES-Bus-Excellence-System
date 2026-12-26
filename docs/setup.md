@@ -24,6 +24,10 @@ The `web` folder is published from the branch `gh-pages`. After committing a cha
 
 **SMS:** BES sends `{"to": "+264811234567", "text": "..."}` to `SMS_URL`. If your provider needs another form, change `sendSms` in `server/server.js`.
 
+**Map:** BES starts with the free OpenStreetMap street map. Its [rules](https://operations.osmfoundation.org/policies/tiles/) say commercial services can lose access at any time, so before you grow, take a plan with a map provider and set `MAP_TILES` (an address with `{z}/{x}/{y}`) and `MAP_CREDIT`.
+
+**Live tracking needs HTTPS.** Phones do not share their position with a page that is not secure.
+
 ## Backups
 
 BES saves a copy of the database every day in `data/backups` and keeps 14. Copy that folder to another place every day too. To go back to a copy: stop BES, delete `bes.db-wal` and `bes.db-shm`, replace `data/bes.db` with the copy, and start BES.

@@ -27,6 +27,7 @@ const simplify = (p, tol) => { // Douglas-Peucker
   for (let i = 1; i < p.length - 1; i++) { const d = Math.abs(dy * (p[i][0] - a[0]) - dx * (p[i][1] - a[1])) / L; if (d > best) { best = d; at = i; } }
   return best < tol ? [a, b] : [...simplify(p.slice(0, at + 1), tol).slice(0, -1), ...simplify(p.slice(at), tol)];
 };
+const r4 = (p) => p.map(([x, y]) => [+x.toFixed(4), +y.toFixed(4)]); // about 10 m, so the road fits a street map
 const r3 = (p) => p.map(([x, y]) => [+x.toFixed(3), +y.toFixed(3)]);
 
 const roads = {};
@@ -35,7 +36,7 @@ for (const k of ROADS) {
   const u = `https://router.project-osrm.org/route/v1/driving/${a[1]},${a[2]};${b[1]},${b[2]}?overview=full&geometries=geojson`;
   let j; for (let n = 0; n < 4 && !j?.routes; n++) { await new Promise((r) => setTimeout(r, 1100)); try { j = await (await fetch(u, { headers: { 'User-Agent': 'BES-geo-build/1.0' } })).json(); } catch { /* try again */ } }
   if (!j?.routes) throw new Error('No road for ' + k);
-  const R = j.routes[0]; roads[k] = { km: Math.round(R.distance / 1000), line: r3(simplify(R.geometry.coordinates, 0.004)) };
+  const R = j.routes[0]; roads[k] = { km: Math.round(R.distance / 1000), line: r4(simplify(R.geometry.coordinates, 0.0006)) };
   console.log(k, roads[k].km, 'km', roads[k].line.length, 'points');
 }
 const w = await (await fetch('https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_admin_0_countries.geojson')).json();
