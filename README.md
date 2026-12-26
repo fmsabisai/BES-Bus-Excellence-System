@@ -1,0 +1,58 @@
+# BES, Bus Excellence System
+
+BES helps owners of long-distance buses in Namibia to fill their buses, get paid and keep passengers safe. Passengers book on the web or at a kiosk, stay at home until the bus is loading, and let family follow the trip.
+
+**Status: working first version.** The web system, server and rules are tested. The two device programs have not yet run on real hardware. DPO, SMS and the bank account must be connected before real use. Read [docs/before-launch.md](docs/before-launch.md) first.
+
+## Try it
+
+You need [Node.js](https://nodejs.org) 24 or newer. There is nothing else to install.
+
+```
+npm run demo
+```
+
+Open http://localhost:8080. All people, buses and money are made up, and everything is forgotten when you stop it.
+
+| Page | For | Example number, PIN 123456 |
+|---|---|---|
+| `/` | Passengers: search, choose a seat, pay, ticket | none |
+| `/track.html` | Family: follow the bus from the ticket's private link | none |
+| `/owner.html` | Bus owner, driver | 0815550101, 0815550111 |
+| `/office.html` | BES office, cash desk | 0815550100, 0815550120 |
+| `/kiosk.html` | The kiosk screen. Add `?full&town=oshakati` to run it on a tablet | none |
+
+The `web` folder also works alone on GitHub Pages as an example: the same rules then run inside the browser.
+
+## How a trip works
+
+1. The owner opens a trip: bus, towns, fare (never above the highest allowed fare), latest leaving time and pick-up point.
+2. Passengers choose a seat and pay. An unpaid seat is kept for a limited time and then opens again.
+3. When every seat is paid, the bus is **full**. The owner is told, and the owner's money is ready to be paid out.
+4. The owner drives to the open market and calls boarding. Everyone gets an SMS with the place and time.
+5. The driver checks tickets by scanning or typing the code, then leaves.
+6. When someone gets off in a town, that seat is sold again **from that town onwards**, while the bus is still on its way there. The page shows when the bus arrives.
+7. Family sees the bus on the map until the passenger arrives. A strong impact or a tipped bus raises an alarm.
+
+## What is in here
+
+| Folder | Content |
+|---|---|
+| `web/core` | The rules: seats, payments, payouts, arrival times, safety. Used by the server and the browser example |
+| `web` | All pages. No build step |
+| `server` | Web server, sign-in, DPO Pay, SMS, database (SQLite), daily backup |
+| `firmware/tracker` | Bus tracker: ESP32, 4G, GPS and motion sensor |
+| `firmware/kiosk` | Kiosk: ESP32-S3 with 7 inch touch screen and receipt printer |
+| `docs` | [Design](docs/design.md), [hardware](docs/hardware.md), [setup](docs/setup.md), [before launch](docs/before-launch.md) |
+
+## Tests
+
+```
+npm test
+```
+
+This checks the rules and the real server, including double booking, late and repeated payments, refunds, payouts and who may do what. `test/browser.cjs` walks through every page in Chrome, and `firmware/tracker/test` checks the crash detection with made-up movements.
+
+## Credits
+
+Road shapes: © OpenStreetMap contributors, [ODbL](https://www.openstreetmap.org/copyright). Outline of Namibia: Natural Earth. QR codes: [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) by Kazuhiko Arase, MIT licence.

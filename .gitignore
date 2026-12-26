@@ -1,0 +1,8 @@
+node_modules/
+data/
+.env
+.pio/
+firmware/*/src/config.h
+*.log
+crash_test*
+!crash_test.cpp

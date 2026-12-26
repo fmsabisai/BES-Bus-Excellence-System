@@ -1,0 +1,36 @@
+// Talks to the BES server. Where there is no server (GitHub Pages), it runs the same rules in this browser with example data.
+let mode = null, core, db, stepDemo, seedDemo;
+const KEY = 'bes-demo-1', rnd = (n) => crypto.getRandomValues(new Uint8Array(n));
+const skip = () => Number(localStorage.getItem('bes-skip') || 0);
+export const now = () => Date.now() + (mode?.local ? skip() : mode?.shift || 0);
+
+async function post(action, args) {
+  let r; try { r = await fetch(new URL('../api/' + action, import.meta.url), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(args || {}) }); } catch { throw Object.assign(new Error('No connection. Check your internet and try again.'), { status: 0 }); }
+  const j = await r.json().catch(() => null); if (!r.ok) throw Object.assign(new Error(j?.error || 'Something went wrong. Please try again.'), { status: r.status }); return j;
+}
+
+export async function start() {
+  if (mode) return mode;
+  let p = null; try { const r = await fetch(new URL('../api/ping', import.meta.url), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); if (r.ok && (r.headers.get('content-type') || '').includes('json')) p = await r.json(); else if (r.status >= 500 && r.status !== 501) throw new Error('down'); } catch (e) { if (e.message === 'down') throw new Error('BES is not available now. Please try again soon.'); }
+  if (p) return mode = { local: false, demo: p.demo };
+  if (!location.hostname.endsWith('.github.io') && !['localhost', '127.0.0.1'].includes(location.hostname)) throw new Error('No connection to BES. Check your internet and try again.');
+  mode = { local: true, demo: true };
+  const [a, b, c] = await Promise.all([import('../core/bes.js'), import('../core/store.js'), import('../core/demo.js')]);
+  const save = () => { const d = db.dump(), m = Object.entries(d.messages || {}); if (m.length > 300) d.messages = Object.fromEntries(m.sort((x, y) => y[1].t - x[1].t).slice(0, 300)); try { localStorage.setItem(KEY, JSON.stringify(d)); } catch { /* storage full or blocked: the demo still works in this tab */ } };
+  db = b.createStore({ load: () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } }, save: () => queueMicrotask(save) });
+  core = a.createCore({ db, now, randomBytes: rnd, site: new URL('../', import.meta.url).href }); stepDemo = c.step; seedDemo = c.seed;
+  const made = db.get('config', 'main')?.demo; if (!made || now() - made > 20 * 3600e3 || now() < made) await reset();
+  stepDemo(core, db, now()); addEventListener('storage', (e) => { if (e.key === KEY && e.newValue) db.reload(); });
+  setInterval(() => stepDemo(core, db, now()), 5000); return mode;
+}
+export async function reset() { localStorage.removeItem(KEY); localStorage.removeItem('bes-skip'); db.reload(); await seedDemo(db, { now, randomBytes: rnd }); }
+export function skipTime(min) { for (let i = 0; i < min; i += 2) { localStorage.setItem('bes-skip', skip() + 2 * 60e3); stepDemo(core, db, now()); } }
+export const demo = () => mode?.demo, local = () => mode?.local;
+
+export async function call(action, args = {}) {
+  await start(); if (!mode.local) return post(action, args);
+  const id = sessionStorage.getItem('bes-user'), u = id && db.get('users', id), actor = u ? { id: u.id, role: u.role, name: u.name, ownerId: u.ownerId } : { role: 'public' };
+  const paid = (g) => { const b = core.bookingByToken(g.token); core.takePayment({ code: b.code, amount: b.total, method: b.method, extId: 'demo:' + b.id }); return core.call('booking', g); };
+  const extra = { me: () => u ? { name: u.name, role: u.role } : null, login: async () => { const x = await core.login(args); sessionStorage.setItem('bes-user', x.id); return { name: x.name, role: x.role }; }, logout: () => { sessionStorage.removeItem('bes-user'); return { ok: true }; }, payStart: () => ({ demo: true }), demoPay: () => paid(args), payCheck: () => core.call('booking', args), changePin: () => { throw new Error('The PIN cannot be changed in the example.'); } };
+  return structuredClone(await (extra[action] ? extra[action]() : core.call(action, args, actor)));
+}

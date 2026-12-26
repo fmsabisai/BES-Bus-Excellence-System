@@ -1,0 +1,50 @@
+# Before BES takes real money
+
+Prices, fees, times and bank details in the software are examples. These points need a decision or a signature from people, not code.
+
+## 1. Holding other people's money (do this first)
+
+BES collects fares, holds them, and pays bus owners later. Under the Payment System Management Act 14 of 2023, a "payment facilitator" is someone who **holds funds** while offering payment services, and that needs a licence from the Bank of Namibia. The Bank's guidance note of 5 November 2024 also describes platforms that connect buyers and sellers through a licensed provider and may fall outside this (paragraphs 4.3 and 4.4). Which side BES falls on is not clear from the text.
+
+**Ask the Bank of Namibia in writing, and ask DPO, before launch.** Ways that may avoid a licence:
+
+- DPO or a bank holds the money and splits it. DPO's API has "allocations" for sharing a payment (its documentation gives a limit of 89% of the total), so ask if this works in Namibia.
+- BES sells the ticket itself and hires the bus owner as a contractor. This changes tax and legal responsibility, so ask a lawyer.
+
+Keep passenger money in its own bank account, never mixed with BES's own money.
+
+Sources: [guidance note](https://www.bon.com.na/CMSTemplates/Bon/Files/bon.com.na/47/4776d0bf-9670-4528-999d-137938081f31.pdf), [the Act](https://www.lac.org.na/laws/annoSTAT/Payment%20System%20Management%20Act%2014%20of%202023.pdf). This is not legal advice.
+
+## 2. When to pay the owner
+
+As you asked, BES releases the money **when the bus is full and everyone has paid**. The risk: the bus is paid for, then breaks down or never leaves, and BES must return every fare from its own pocket until the owner's next trip. Office > Rules can change this to **when the bus leaves**. Seats sold on the road are always added after arrival.
+
+## 3. Decide these numbers (Office > Rules)
+
+| Rule | Example now |
+|---|---|
+| BES fee | 5% of each fare |
+| Refund before boarding is called / after it / after leaving | 100% / 50% / nothing |
+| Time to pay: card / bank or wallet / cash desk | 15 min / 2 hours / 1 hour |
+| Highest fare for each trip | A guess based on distance |
+| Speed limit for reports | 120 km/h, the general limit on tarred roads. Check if a lower limit applies to buses |
+
+Fares on public transport are regulated. In May 2026 the minister announced a 15% increase ([The Namibian](https://www.namibian.com.na/taxi-fares-increase-to-n15/)), and NABTA warns that overcharging can cost an operator the permit. Get the approved tariff and enter it. Owners then cannot charge more, even in the festive season.
+
+## 4. Accounts to open
+
+- **DPO Pay merchant account.** You receive a company token and a service type. Ask which payment methods are switched on for Namibia, what refunds cost and how soon money is settled.
+- **SMS provider** with a Namibian sender name. Without it, people without a smartphone get no messages and crash alarms reach nobody by phone.
+- **Bank account** for transfers and instant payments. Namibia's instant payment system was reported to have started in June 2026 ([The Brief](https://thebrief.com.na/2026/07/namibia-becomes-fourth-african-country-to-launch-instant-payments-system/)). Ask your bank if it can send payment messages to your server, so that nobody has to paste statements.
+
+## 5. People and safety
+
+- Someone must answer the office alarm number day and night while buses are on the road. The family SMS goes out after 3 minutes if nobody clears the alarm.
+- Agree with the MVA Fund (9682) and the police (10111) how you will report a possible accident. BES does not call them automatically.
+- Crash detection is an extra. It can miss a crash and it can give a false alarm. Never sell it as a guarantee.
+- Drivers must agree to being tracked, and passengers must be told what is stored: name, phone, trip, and the family number.
+- Check each bus's permit, roadworthy certificate and insurance before pressing Approve.
+
+## 6. Start small
+
+One owner, one route (for example Windhoek to Oshakati), phones as trackers, and one staffed desk. Run it beside the old way for a month, then add trackers, then the first kiosk.
