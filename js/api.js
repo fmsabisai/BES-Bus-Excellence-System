@@ -1,6 +1,6 @@
 // Talks to the BES server. Where there is no server (GitHub Pages), it runs the same rules in this browser with example data.
 let mode = null, core, db, stepDemo, seedDemo;
-const KEY = 'bes-demo-2', rnd = (n) => crypto.getRandomValues(new Uint8Array(n));
+const KEY = 'bes-demo-3', rnd = (n) => crypto.getRandomValues(new Uint8Array(n));
 const skip = () => Number(localStorage.getItem('bes-skip') || 0);
 export const now = () => Date.now() + (mode?.local ? skip() : mode?.shift || 0);
 
@@ -12,7 +12,7 @@ async function post(action, args) {
 export async function start() {
   if (mode) return mode;
   let p = null; try { const r = await fetch(new URL('../api/ping', import.meta.url), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); if (r.ok && (r.headers.get('content-type') || '').includes('json')) p = await r.json(); else if (r.status >= 500 && r.status !== 501) throw new Error('down'); } catch (e) { if (e.message === 'down') throw new Error('BES is not available now. Please try again soon.'); }
-  if (p) return mode = { local: false, demo: p.demo };
+  if (p) return mode = { local: false, demo: p.demo, tiles: p.tiles, shift: p.now ? p.now - Date.now() : 0 }; // shift: the server's clock is the right one
   if (!location.hostname.endsWith('.github.io') && !['localhost', '127.0.0.1'].includes(location.hostname)) throw new Error('No connection to BES. Check your internet and try again.');
   mode = { local: true, demo: true };
   const [a, b, c] = await Promise.all([import('../core/bes.js'), import('../core/store.js'), import('../core/demo.js')]);
@@ -25,6 +25,7 @@ export async function start() {
 }
 export async function reset() { localStorage.removeItem(KEY); localStorage.removeItem('bes-skip'); db.reload(); await seedDemo(db, { now, randomBytes: rnd }); }
 export function skipTime(min) { for (let i = 0; i < min; i += 2) { localStorage.setItem('bes-skip', skip() + 2 * 60e3); stepDemo(core, db, now()); } }
+export const tiles = () => mode?.tiles || { url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', credit: '&copy; OpenStreetMap contributors' };
 export const demo = () => mode?.demo, local = () => mode?.local;
 
 export async function call(action, args = {}) {

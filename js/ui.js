@@ -18,6 +18,8 @@ export const date = (t) => new Date(t).toLocaleDateString('en-GB', { ...TZ, day:
 export const at = (t) => { const n = api.now(), d = day(t); return d === day(n) ? time(t) : d === day(n + 864e5) ? `tomorrow ${time(t)}` : `${new Date(t).toLocaleDateString('en-GB', { ...TZ, weekday: 'short', day: 'numeric', month: 'short' })}, ${time(t)}`; };
 export const span = (ms) => { const m = Math.max(0, Math.round(ms / 60e3)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60 ? `${m % 60} min` : ''}`.trim(); };
 export const toInput = (t) => new Date(t + 72e5).toISOString().slice(0, 16), fromInput = (v) => Date.parse(v + ':00+02:00'); // Namibia time, whatever the device says
+export const busLine = (b) => b.brand ? `${b.brand}, ${b.reg}` : b.reg; // the name painted on the bus, then the number plate
+export const driverLine = (d) => html`${d.name}, <a href="tel:${d.phone}">${localPhone(d.phone)}</a>`;
 export const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 export const localPhone = (p) => String(p || '').replace(/^\+264(\d\d)(\d{3})(\d+)$/, '0$1 $2 $3');
 
@@ -57,15 +59,15 @@ export function poll(f, ms = 6000) { let busy = false; const go = async () => { 
 
 // ---------- map: drawn from stored road shapes, so it needs no map service and very little data ----------
 const X = (lng) => (lng - 11.6) * 92.7, Y = (lat) => (-16.8 - lat) * 100, xy = ([a, b]) => `${X(a).toFixed(1)} ${Y(b).toFixed(1)}`, pathD = (l) => 'M' + l.map(xy).join('L');
-const LAND = pathD(OUTLINE) + 'Z', ALLROADS = Object.values(ROADS).map((r) => pathD(r.line)).join('');
+const LAND = pathD(OUTLINE) + 'Z', thin = (l) => { const o = [l[0]]; for (const p of l.slice(1, -1)) if (Math.hypot(p[0] - o.at(-1)[0], p[1] - o.at(-1)[1]) > .03) o.push(p); return [...o, l.at(-1)]; }, ALLROADS = Object.values(ROADS).map((r) => pathD(thin(r.line))).join('');
 const SIDE = { ongwediva: [-1, 1], oshakati: [-1, -1], ondangwa: [1, 1], walvisbay: [-1, 1], swakopmund: [-1, -1], tsumeb: [1, -1], windhoek: [1, 0], otjiwarongo: [-1, 0], usakos: [-1, 1], karibib: [1, 1], outapi: [-1, 0], outjo: [-1, 0], opuwo: [-1, 1], grootfontein: [1, 1], eenhana: [1, 0], oshikango: [1, -1], ruacana: [-1, -1], divundu: [0, 1.4], kongola: [0, -1.4], katima: [-1, 1.8], rundu: [0, -1.4], omuthiya: [1, 0], luderitz: [1, -1.2], otavi: [-1, 1], okahandja: [1, 0] };
-const BUSICON = (k, hot) => html`<g transform="scale(${k})"><ellipse cx="3" cy="25" rx="24" ry="6" fill="#000" opacity=".18"/><path d="M-24 -20q0-8 8-8h32q8 0 8 8V18h-48z" fill="${hot ? '#8f130a' : '#da291c'}"/><path d="M-19 -19q0-4 4-4h30q4 0 4 4V0h-38z" fill="#fff"/><path d="M-19 0h38v-5h-38z" fill="#f0b323"/><path d="M-24 10h48v8h-48z" fill="#a81b10"/><circle cx="-14" cy="19" r="6" fill="#333436"/><circle cx="14" cy="19" r="6" fill="#333436"/><circle cx="-15" cy="7" r="3" fill="#ffe9b0"/><circle cx="15" cy="7" r="3" fill="#ffe9b0"/></g>`;
+export const busIcon = (k, hot) => html`<g transform="scale(${k})"><ellipse cx="3" cy="25" rx="24" ry="6" fill="#000" opacity=".18"/><path d="M-24 -20q0-8 8-8h32q8 0 8 8V18h-48z" fill="${hot ? '#8f130a' : '#da291c'}"/><path d="M-19 -19q0-4 4-4h30q4 0 4 4V0h-38z" fill="#fff"/><path d="M-19 0h38v-5h-38z" fill="#f0b323"/><path d="M-24 10h48v8h-48z" fill="#a81b10"/><circle cx="-14" cy="19" r="6" fill="#333436"/><circle cx="14" cy="19" r="6" fill="#333436"/><circle cx="-15" cy="7" r="3" fill="#ffe9b0"/><circle cx="15" cy="7" r="3" fill="#ffe9b0"/></g>`;
 export function map({ trips = [], route: stops, names, mark, here, label = 'Map of Namibia with buses' }) {
   let box = [-20, -20, 1300, 1250], k = 1; const big = names || ['windhoek', 'oshakati', 'rundu', 'katima', 'walvisbay', 'keetmanshoop', 'otjiwarongo', 'tsumeb', 'gobabis', 'mariental', 'luderitz'];
   const r = stops && routeOf(stops);
   if (r) { const xs = r.line.map((p) => X(p[0])), ys = r.line.map((p) => Y(p[1])), x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0, h = Math.max(...ys) - y0, side = Math.max(w, h, 160) * 1.45; box = [x0 + w / 2 - side / 2, y0 + h / 2 - side / 2, side, side]; k = side / 1250; }
   const dot = (id) => { const t = TOWNS[id], [sx, sy] = SIDE[id] || [1, 0]; return html`<circle cx="${X(t.lng)}" cy="${Y(t.lat)}" r="${(id === 'windhoek' ? 9 : 7) * k}" fill="#fff" stroke="#333436" stroke-width="${3.5 * k}"/><text x="${X(t.lng) + sx * 16 * k}" y="${Y(t.lat) + 9 * k + sy * 24 * k}" text-anchor="${sx > 0 ? 'start' : sx < 0 ? 'end' : 'middle'}">${t.name}</text>`; };
-  return html`<svg class="map" style="--k:${k}" viewBox="${box.join(' ')}" role="img" aria-label="${label}"><g transform="translate(${12 * k} ${16 * k})"><path d="${LAND}" class="shade"/></g><path d="${LAND}" class="land"/><path d="${ALLROADS}" class="roads" stroke-width="${4 * k}"/>${r && html`<path d="${pathD(r.line)}" class="way" stroke-width="${10 * k}"/>`}${(r ? stops : big).map(dot)}${mark && html`<circle cx="${X(TOWNS[mark].lng)}" cy="${Y(TOWNS[mark].lat)}" r="${15 * k}" fill="none" stroke="#da291c" stroke-width="${5 * k}"/>`}${trips.filter((t) => t.status === 'departed').map((t) => { const p = t.last ? [t.last.lng, t.last.lat] : pointAt(routeOf(t.stops), t.km); return html`<g transform="translate(${X(p[0]).toFixed(1)} ${(Y(p[1]) - 14 * k).toFixed(1)})" ${!r && html`data-do="openBus" data-id="${t.id}" style="cursor:pointer"`}>${BUSICON(k * 1.05, here === 'alarm')}<title>${t.bus.reg}, ${town(t.stops[0])} to ${town(t.stops.at(-1))}</title></g>`; })}</svg>`;
+  return html`<svg class="map" style="--k:${k}" viewBox="${box.join(' ')}" role="img" aria-label="${label}"><g transform="translate(${12 * k} ${16 * k})"><path d="${LAND}" class="shade"/></g><path d="${LAND}" class="land"/><path d="${ALLROADS}" class="roads" stroke-width="${4 * k}"/>${r && html`<path d="${pathD(thin(r.line))}" class="way" stroke-width="${10 * k}"/>`}${(r ? stops : big).map(dot)}${mark && html`<circle cx="${X(TOWNS[mark].lng)}" cy="${Y(TOWNS[mark].lat)}" r="${15 * k}" fill="none" stroke="#da291c" stroke-width="${5 * k}"/>`}${trips.filter((t) => t.status === 'departed').map((t) => { const p = t.last ? [t.last.lng, t.last.lat] : pointAt(routeOf(t.stops), t.km); return html`<g transform="translate(${X(p[0]).toFixed(1)} ${(Y(p[1]) - 14 * k).toFixed(1)})" ${!r && html`data-do="openBus" data-id="${t.id}" style="cursor:pointer"`}>${busIcon(k * 1.05, here === 'alarm')}<title>${busLine(t.bus)}, ${town(t.stops[0])} to ${town(t.stops.at(-1))}</title></g>`; })}</svg>`;
 }
 
 // ---------- where is the bus, in words ----------
@@ -76,6 +78,15 @@ export function whereabouts(t) {
 export function strip(t, from = t.from, to = t.to) { // the road as a line, with the time at every town
   const r = routeOf(t.stops), a = t.stops.indexOf(from), b = t.stops.indexOf(to);
   return html`<ol class="strip">${t.stops.map((s, i) => { const done = t.status !== 'open' && (t.reached[i] || t.km >= r.stopKm[i] && t.status === 'departed'), next = i + 1 < t.stops.length && t.status === 'departed' && t.km >= r.stopKm[i] && t.km < r.stopKm[i + 1]; return html`<li class="${done ? 'done' : ''} ${i >= a && i <= b ? 'mine' : ''}"><b>${town(s)}</b><span>${done ? (i ? `was here ${time(t.reached[i] || t.eta[i])}` : `left ${time(t.departedAt)}`) : i ? `about ${at(t.eta[i])}` : t.leaveAt ? `leaves ${at(t.leaveAt)}` : `leaves when full, latest ${at(t.leaveBy)}`}</span>${i === a && i !== 0 && html`<em>get on</em>`}${i === b && html`<em>get off</em>`}${next && html`<i class="now" style="top:${Math.round(18 + 70 * (t.km - r.stopKm[i]) / (r.stopKm[i + 1] - r.stopKm[i]))}%"><span>${whereabouts(t)}</span></i>`}</li>`; })}</ol>`;
+}
+const persons = (n) => n === 1 ? '1 person' : `${n} people`;
+export function peopleLine(t) { // how many people are still needed, still to board, or on the bus
+  const n = t.count || t.people; if (!n) return '';
+  if (t.status === 'open') return html`${t.sold} of ${t.seats} seats paid. <b>${n.need ? `${persons(n.need)} still needed` : 'Every seat is paid'}</b>${n.held ? `, and ${n.held} of these ${n.held === 1 ? 'has' : 'have'} booked but not paid yet` : ''}.`;
+  if (t.status === 'full') return html`<b>${persons(n.wait)}</b> booked. ${t.free ? `${t.free} seats are still free.` : 'The bus is full.'}`;
+  if (t.status === 'boarding') return html`${persons(n.on)} checked in. <b>${persons(n.wait)} still to come</b>.`;
+  if (t.status === 'departed') return html`<b>${persons(n.on)} on the bus</b>${n.off ? `, ${persons(n.off)} got off` : ''}.${n.wait ? ` ${persons(n.wait)} still to get on.` : ''}`;
+  return '';
 }
 export const fill = (t) => html`<div class="fill" role="img" aria-label="${t.sold} of ${t.seats} seats paid"><i style="width:${Math.round(t.sold / t.seats * 100)}%"></i></div>`;
 
