@@ -1,6 +1,6 @@
 # Hardware
 
-Both programs are written for PlatformIO. **Neither has run on a real board yet.** Pins come from the usual published wiring of these boards; compare them with the paper that came with yours before you connect anything.
+Both programs are written for PlatformIO and compile without errors. **Neither has run on a real board yet.** Pins come from the usual published wiring of these boards; compare them with the paper that came with yours before you connect anything.
 
 ## Bus tracker
 
@@ -52,6 +52,6 @@ Details of one person are cleared after 90 seconds without a touch.
 
 1. Office > Devices > Add a device. Copy the ID and key.
 2. In `firmware/tracker/src` or `firmware/kiosk/src`, copy `config.example.h` to `config.h` and fill it in. Never share this file.
-3. Install [PlatformIO](https://platformio.org), connect the board and run `pio run -t upload` in the `tracker` or `kiosk` folder.
+3. Install [PlatformIO](https://platformio.org), keep this folder at a short path on Windows (long paths stop the compiler), connect the board and run `pio run -t upload` in the `tracker` or `kiosk` folder.
 
 If a device is lost or stolen, remove it in Office > Devices. Its key stops working at once.

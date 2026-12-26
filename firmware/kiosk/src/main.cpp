@@ -23,11 +23,11 @@ String townName(const String& id) { for (auto& t : TOWNS) if (id == t.id) return
 struct Trip { String id, status, reg, place; int fare, free, seats; double when; std::vector<int> open; };
 
 enum Screen { START, TO, ALL, BUSES, SEAT, NAME, PHONE, FAMILY, PAY, DONE, NOTICE }; Screen screen = START;
-String to, typed, phone, family, notice, code, link, bankLine; Screen noticeBack = START; std::vector<Trip> trips; Trip trip; std::vector<int> seats; std::vector<String> names; int total = 0; double until = 0; String payBy; bool slipOk = true;
+String to, typed, phone, family, notice, code, ticketLink, bankLine; Screen noticeBack = START; std::vector<Trip> trips; Trip trip; std::vector<int> seats; std::vector<String> names; int total = 0; double until = 0; String payBy; bool slipOk = true;
 struct Btn { int x, y, w, h; std::function<void()> go; }; std::vector<Btn> btns; uint32_t touchedAt = 0; bool dirty = true;
 void show(Screen s) { screen = s; dirty = true; }
 void tell(const String& m, Screen back) { notice = m; noticeBack = back; show(NOTICE); }
-void clearAll() { to = typed = phone = family = code = link = bankLine = payBy = ""; trips.clear(); seats.clear(); names.clear(); trip = Trip(); total = 0; show(START); }
+void clearAll() { to = typed = phone = family = code = ticketLink = bankLine = payBy = ""; trips.clear(); seats.clear(); names.clear(); trip = Trip(); total = 0; show(START); }
 
 // ---------- server ----------
 int api(const char* action, const String& body, JsonDocument& out, const JsonDocument* filter = nullptr) { // returns the HTTP code, or 0 with no connection
@@ -48,7 +48,7 @@ void printSlip();
 void book(const char* method) {
   busy(); JsonDocument q, d; q["tripId"] = trip.id; q["from"] = BES_TOWN; q["to"] = to; for (auto& n : names) q["names"].add(n); for (int s : seats) q["seats"].add(s); q["phone"] = phone; q["family"] = family; q["method"] = method; String b; serializeJson(q, b);
   const int r = api("book", b, d); if (r == 409) { seats.clear(); names.clear(); return tell(d["error"].as<String>(), TO); } if (r != 200) return tell(r ? d["error"].as<String>() : "No connection. Your seat was not booked.", PAY);
-  code = d["code"].as<String>(); total = d["total"]; until = d["holdUntil"]; payBy = method; link = "https://" BES_HOST "/#/ticket/" + d["token"].as<String>(); bankLine = d["bank"]["name"].as<String>() + ", " + d["bank"]["bank"].as<String>() + ", account " + d["bank"]["account"].as<String>(); printSlip(); show(DONE);
+  code = d["code"].as<String>(); total = d["total"]; until = d["holdUntil"]; payBy = method; ticketLink = "https://" BES_HOST "/#/ticket/" + d["token"].as<String>(); bankLine = d["bank"]["name"].as<String>() + ", " + d["bank"]["bank"].as<String>() + ", account " + d["bank"]["account"].as<String>(); printSlip(); show(DONE);
 }
 
 // ---------- receipt printer: ESC/POS over serial ----------
@@ -57,7 +57,7 @@ bool paper() { while (printer.available()) printer.read(); esc({0x10, 0x04, 0x04
 void printQr(const String& s) { const uint16_t n = s.length() + 3; esc({0x1D, 0x28, 0x6B, 4, 0, 49, 65, 50, 0}); esc({0x1D, 0x28, 0x6B, 3, 0, 49, 67, 6}); esc({0x1D, 0x28, 0x6B, 3, 0, 49, 69, 49}); esc({0x1D, 0x28, 0x6B, (uint8_t)(n & 255), (uint8_t)(n >> 8), 49, 80, 48}); printer.print(s); esc({0x1D, 0x28, 0x6B, 3, 0, 49, 81, 48}); }
 void printSlip() {
   slipOk = paper(); if (!slipOk) return; esc({0x1B, 0x40, 0x1B, 0x61, 1, 0x1D, 0x21, 0x11}); printer.println("BES"); esc({0x1D, 0x21, 0}); printer.println("Bus Excellence System\n"); printer.println(townName(BES_TOWN) + " to " + townName(to)); String s = "Seat "; for (size_t i = 0; i < seats.size(); i++) s += (i ? ", " : "") + String(seats[i]); printer.println(s + "  Bus " + trip.reg); printer.println(trip.place + "\n");
-  esc({0x1D, 0x21, 0x11}); printer.println(code); esc({0x1D, 0x21, 0}); printer.println("Pay " + money(total) + " before " + clockText(until)); printer.println("NOT PAID YET\n"); if (payBy == "transfer") printer.println(bankLine + "\nReference: " + code + "\n"); if (payBy == "agent") printer.println("Pay cash at the BES desk.\nWait for the SMS that says paid.\n"); printQr(link); printer.println("\nScan to pay or see your ticket\nMVA Fund 9682  Police 10111\n\n\n");
+  esc({0x1D, 0x21, 0x11}); printer.println(code); esc({0x1D, 0x21, 0}); printer.println("Pay " + money(total) + " before " + clockText(until)); printer.println("NOT PAID YET\n"); if (payBy == "transfer") printer.println(bankLine + "\nReference: " + code + "\n"); if (payBy == "agent") printer.println("Pay cash at the BES desk.\nWait for the SMS that says paid.\n"); printQr(ticketLink); printer.println("\nScan to pay or see your ticket\nMVA Fund 9682  Police 10111\n\n\n");
 }
 
 // ---------- drawing ----------
@@ -86,7 +86,7 @@ void draw() {
     case PHONE: { const bool w = typed == "watch"; top("Your cellphone number", w ? BUSES : SEAT); box(phone); next(phone.length() >= 9, [w] { if (!w) return show(FAMILY); busy(); JsonDocument d; const int r = api("watch", "{\"from\":\"" BES_TOWN "\",\"to\":\"" + to + "\",\"phone\":\"" + phone + "\"}", d); tell(r == 200 ? "Saved. We will send you an SMS when a seat opens." : r ? d["error"].as<String>() : "No connection. Please try again soon.", r == 200 ? START : PHONE); }); digits(phone); break; }
     case FAMILY: top("Family number, to follow the bus", PHONE); box(family); next(true, [] { show(PAY); }, family.length() ? "Next" : "Skip"); digits(family); break;
     case PAY: top("How will you pay?", PHONE); button(18, 94, 764, 110, "Cash at the BES desk", PALE, INK, [] { book("agent"); }, MID, SUN, "Pay with your slip"); button(18, 216, 764, 110, "Card, on your own phone", PALE, INK, [] { book("dpo"); }, MID, SUN, "Scan the code and pay with DPO"); button(18, 338, 764, 110, "Bank app or wallet", PALE, INK, [] { book("transfer"); }, MID, SUN, "Use your booking code as the reference"); break;
-    case DONE: top(slipOk ? "Take your slip" : "Take a photo of this screen", START, false); lcd.qrcode(link.c_str(), 24, 100, 300, 6); words(code, 360, 100, BIG); words("Pay " + money(total) + " before " + clockText(until), 360, 170, BODY, INK, 420); words(payBy == "agent" ? "Go to the BES desk and pay in cash. Wait for the SMS that says you have paid." : payBy == "dpo" ? "Scan the code with your phone and pay by card." : "Pay to " + bankLine + ". Reference " + code + ".", 360, 220, SMALL, INK, 420); button(360, 390, 420, 66, "Finish", INK, WHITE, clearAll, MID); break;
+    case DONE: top(slipOk ? "Take your slip" : "Take a photo of this screen", START, false); lcd.qrcode(ticketLink.c_str(), 24, 100, 300, 6); words(code, 360, 100, BIG); words("Pay " + money(total) + " before " + clockText(until), 360, 170, BODY, INK, 420); words(payBy == "agent" ? "Go to the BES desk and pay in cash. Wait for the SMS that says you have paid." : payBy == "dpo" ? "Scan the code with your phone and pay by card." : "Pay to " + bankLine + ". Reference " + code + ".", 360, 220, SMALL, INK, 420); button(360, 390, 420, 66, "Finish", INK, WHITE, clearAll, MID); break;
     case NOTICE: top("BES", noticeBack, false); words(notice, 40, 140, MID, INK, 720); button(40, 330, 220, 76, "OK", RED, WHITE, [] { noticeBack == START ? clearAll() : show(noticeBack); }, MID); break;
   }
   lcd.endWrite(); dirty = false;
