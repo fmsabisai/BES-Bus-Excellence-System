@@ -34,7 +34,7 @@ export async function seed(db, { now, randomBytes, hash = async (s) => s }) {
   id = await trip(0, 'v3', 'windhoek', 'rundu', 400, 4, 1.5, 'Katutura open market, gate 1'); await sell(id, 12); await sell(id, 2, 'otjiwarongo'); t = real - 20 * MIN; await core.call('callBoarding', { tripId: id, place: 'Katutura open market, gate 1', boardFrom: real - 5 * MIN, leaveAt: real + 40 * MIN }, sys(0));
   t = real - 3 * MIN; for (const b of db.list('bookings', (x) => x.tripId === id).slice(0, 5)) await core.call('checkIn', { tripId: id, code: b.code }, sys(0));
   id = await trip(2, 'v9', 'oshakati', 'windhoek', 400, 5, 5, 'Oshakati open market'); await sell(id, 12); await sell(id, 3, 'tsumeb');
-  const one = db.list('bookings', (x) => x.tripId === id)[2]; t = real - 30 * MIN; await core.call('cancel', { token: one.token });
+  const one = db.list('bookings', (x) => x.tripId === id)[2]; t = real - 30 * MIN; await core.call('cancel', { token: one.token, how: 'wallet', detail: 'Example wallet, 081 555 1115' });
   id = await trip(1, 'v6', 'windhoek', 'walvisbay', 280, 3, 3, 'Katutura open market, gate 3'); await sell(id, 9); await sell(id, 3, 'swakopmund');
   id = await trip(1, 'v7', 'windhoek', 'keetmanshoop', 300, 2, 6, 'Rhino Park'); await sell(id, 4); await sell(id, 2, 'mariental');
   db.put('config', { ...(db.get('config', 'main') || {}), id: 'main', demo: real });

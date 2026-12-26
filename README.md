@@ -6,6 +6,10 @@ BES helps owners of long-distance buses in Namibia to fill their buses, get paid
 
 ## Try it
 
+**Online example: https://fmsabisai.github.io/BES-Bus-Excellence-System/** It runs only in your own browser. Do not enter real details.
+
+On your own computer:
+
 You need [Node.js](https://nodejs.org) 24 or newer. There is nothing else to install.
 
 ```
@@ -28,11 +32,12 @@ The `web` folder also works alone on GitHub Pages as an example: the same rules 
 
 1. The owner opens a trip: bus, towns, fare (never above the highest allowed fare), latest leaving time and pick-up point.
 2. Passengers choose a seat and pay. An unpaid seat is kept for a limited time and then opens again.
-3. When every seat is paid, the bus is **full**. The owner is told, and the owner's money is ready to be paid out.
+3. When every seat is paid, the bus is **full**. The owner is told. The money stays with BES until the bus leaves.
 4. The owner drives to the open market and calls boarding. Everyone gets an SMS with the place and time.
-5. The driver checks tickets by scanning or typing the code, then leaves.
+5. The driver checks tickets by scanning or typing the code, then leaves. 80% of the owner's money is released now, and the rest when the bus arrives.
 6. When someone gets off in a town, that seat is sold again **from that town onwards**, while the bus is still on its way there. The page shows when the bus arrives.
 7. Family sees the bus on the map until the passenger arrives. A strong impact or a tipped bus raises an alarm.
+8. A passenger who wants money back asks for it on the ticket page. The rules decide the amount, and the office pays it.
 
 ## What is in here
 

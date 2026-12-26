@@ -40,6 +40,21 @@ A trip is a list of towns. A booking uses one seat from town *i* to town *j*. A 
 | Cash to the driver | Seat is marked; the owner keeps the cash and the fee comes off the payout |
 | Trip cancelled after the owner was paid | Passengers are refunded; the amount comes off the owner's next payout |
 
+### Refunds
+
+No refund is paid until the passenger asks on the ticket page and chooses card, bank or wallet.
+
+| Reason | Amount |
+|---|---|
+| Passenger cancels before boarding is called | 90%. The 10% stays with BES |
+| Passenger cancels after boarding is called | 50%. The rest is shared as a normal fare |
+| Bus has left, or the passenger came late | Nothing |
+| Bus cancelled, or more than 2 hours late in leaving | 100% |
+| Paid too much, twice or too late | 100% of the extra |
+| Trip went wrong on the road, reported within 48 hours | The office decides after checking. It comes off the owner's money |
+
+Money nobody has asked for stays on a separate line in the office, because it still belongs to the passenger. The office sees the request, pays it, and enters the reference. A request can be paid only once.
+
 DPO: BES asks DPO for a payment page, and counts the money only after asking DPO itself (`verifyToken`) and checking the amount and currency. The address the passenger returns to proves nothing. BES also checks open payments every minute, in case the passenger closes the page.
 
 BES never sends money by itself. The office makes the bank payment and enters the reference, so a fault in the software cannot empty the account.

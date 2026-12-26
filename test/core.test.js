@@ -13,7 +13,7 @@ async function world({ seats = 4, fare = 40000, config } = {}) {
   const w = { t: Date.UTC(2027, 0, 10, 6) }; w.db = createStore(); w.core = createCore({ db: w.db, now: () => w.t, randomBytes, site: 'https://x/' });
   w.db.put('users', { id: 'o1', role: 'owner', name: 'Owner', phone: '+264811111111', pin: '1' }); w.db.put('users', { id: 'g1', role: 'agent', name: 'Desk', phone: '+264811111112', pin: '1' });
   w.db.put('buses', { id: 'b1', ownerId: 'o1', reg: 'N 1 W', name: 'Quantum', colour: 'White', seats, driver: 'D', driverPhone: '+264811111113', permitUntil: w.t * 2, fitUntil: w.t * 2, approved: true }); w.db.put('devices', { id: 'd1', type: 'tracker', name: 'T', busId: 'b1' });
-  if (config) w.db.put('config', { id: 'main', ...config });
+  w.db.put('config', { id: 'main', ...(config || { payoutAt: 'full', holdback: 0, cancelFee: 0 }) }); // {} = the real starting rules
   w.call = (a, g, who) => w.core.call(a, g, who); w.trip = (await w.call('openTrip', { busId: 'b1', from: 'windhoek', to: 'oshakati', fare, leaveBy: w.t + 6 * HOUR, place: 'Open market' }, OWNER)).id;
   let n = 0; w.book = (x = {}) => w.call('book', { tripId: w.trip, from: 'windhoek', to: 'oshakati', names: ['Anna A'], phone: '08150000' + String(10 + n++), family: '0815999999', method: 'transfer', ...x });
   let e = 0; w.pay = (b, amount = b.total, method = 'transfer') => w.core.takePayment({ code: b.code, amount, method, extId: 'x' + e++ });
@@ -56,8 +56,8 @@ test('repeated, short, double and late payments', async () => {
   const z = await world({ seats: 2 }), s = await z.book(); z.pay(s, 5000); z.t += 3 * HOUR; z.core.tick(); assert.equal(z.db.list('refunds')[0].amount, 5000); assert.equal(z.pay(s, 35000).status, 'short');
 });
 test('refunds: full before boarding, part after, none after leaving; payout follows', async () => {
-  const w = await world({ seats: 2 }); const a = await w.sold(), b = await w.sold(); assert.equal(w.db.list('payouts')[0].amount, 76000); await w.call('cancel', { token: a.token }); assert.equal(w.db.list('refunds')[0].amount, 40000); assert.equal(w.db.list('payouts')[0].amount, 38000);
-  const p = w.db.list('payouts')[0]; await w.call('payoutPaid', { id: p.id, amount: p.amount, ref: 'E1' }, ADMIN); await w.call('callBoarding', { tripId: w.trip, place: 'G', boardFrom: w.t, leaveAt: w.t + HOUR }, OWNER); const c = await w.sold(); await w.call('cancel', { token: c.token }); assert.equal(w.db.list('refunds')[1].amount, 20000);
+  const w = await world({ seats: 2 }); const a = await w.sold(), b = await w.sold(); assert.equal(w.db.list('payouts')[0].amount, 76000); await w.call('cancel', { token: a.token, how: 'bank', detail: 'B 1' }); assert.equal(w.db.list('refunds')[0].amount, 40000); assert.equal(w.db.list('payouts')[0].amount, 38000);
+  const p = w.db.list('payouts')[0]; await w.call('payoutPaid', { id: p.id, amount: p.amount, ref: 'E1' }, ADMIN); await w.call('callBoarding', { tripId: w.trip, place: 'G', boardFrom: w.t, leaveAt: w.t + HOUR }, OWNER); const c = await w.sold(); await w.call('cancel', { token: c.token, how: 'bank', detail: 'B 1' }); assert.equal(w.db.list('refunds')[1].amount, 20000);
   assert.equal(w.db.list('payouts', (x) => x.status === 'due')[0].amount, 19000); await w.call('depart', { tripId: w.trip, missing: 'onboard' }, OWNER); await bad(w.call('cancel', { token: b.token }), /no longer be cancelled/);
 });
 test('a cancelled bus returns all money, and the owner owes a payout already made', async () => {
@@ -67,7 +67,7 @@ test('a cancelled bus returns all money, and the owner owes a payout already mad
 test('payouts are paid once and only for the amount shown', async () => {
   const w = await world({ seats: 1 }); await w.sold(); const p = w.db.list('payouts')[0]; await bad(w.call('payoutPaid', { id: p.id, amount: 1, ref: 'E' }, ADMIN), /changed/); await w.call('payoutPaid', { id: p.id, amount: p.amount, ref: 'E' }, ADMIN); await bad(w.call('payoutPaid', { id: p.id, amount: p.amount, ref: 'E' }, ADMIN), /already/);
 });
-test('payout can wait until the bus leaves', async () => { const w = await world({ seats: 1, config: { payoutAt: 'departed' } }); await w.sold(); assert.equal(w.db.list('payouts').length, 0); await w.go(); assert.equal(w.db.list('payouts').length, 1); });
+test('payout can wait until the bus leaves', async () => { const w = await world({ seats: 1, config: { payoutAt: 'departed', holdback: 0 } }); await w.sold(); assert.equal(w.db.list('payouts').length, 0); await w.go(); assert.equal(w.db.list('payouts').length, 1); });
 test('cash seats: the owner keeps the cash and only the fee is taken from the payout', async () => { const w = await world({ seats: 2 }); await w.sold(); await w.call('walkUp', { tripId: w.trip, name: 'Cash C' }, OWNER); assert.equal(w.st().status, 'full'); assert.equal(w.db.list('payouts')[0].amount, 40000 - 4000); });
 test('sales cannot be closed while seats are held unpaid', async () => { const w = await world(); await w.sold(); const h = await w.book(); await bad(w.call('closeSales', { tripId: w.trip }, OWNER), /held but not paid/); await w.call('cancel', { token: h.token }); assert.equal((await w.call('closeSales', { tripId: w.trip }, OWNER)).status, 'full'); });
 test('boarding: check-in once, wrong tickets refused, missing passengers are asked about', async () => {
@@ -108,4 +108,23 @@ test('example data builds, keeps moving, and the money adds up', async () => {
   let t = Date.UTC(2027, 0, 10, 10); const db = createStore(), o = { now: () => t, randomBytes }; await seed(db, o); const core = createCore({ db, ...o }); assert.equal((await core.call('live')).filter((x) => x.status === 'departed').length, 3); assert.ok((await core.call('search', { from: 'tsumeb', to: 'oshakati' })).some((x) => x.open));
   for (let i = 0; i < 90; i++) { t += 10 * MIN; step(core, db, t); } assert.equal(db.list('trips', (x) => x.status === 'arrived').length, 3); const c = (await core.call('office', {}, ADMIN)).cash; assert.ok(c.balance > 0);
   for (const own of ['uown1', 'uown2', 'uown3']) for (const p of db.list('payouts', (x) => x.ownerId === own && x.status === 'due')) assert.ok(p.amount > 0);
+});
+
+const TO = { how: 'bank', detail: 'Example Bank, Anna, 123' };
+test('owner is paid 80% when the bus leaves and the rest when it arrives', async () => {
+  const w = await world({ seats: 1, config: {} }); await w.sold(); assert.equal(w.st().status, 'full'); assert.equal(w.db.list('payouts').length, 0); await w.go(); const p = w.db.list('payouts')[0]; assert.equal(p.amount, 30400); await w.call('payoutPaid', { id: p.id, amount: p.amount, ref: 'A' }, ADMIN); await w.drive(723); assert.equal(w.db.list('payouts', (x) => x.status === 'due')[0].amount, 7600);
+});
+test('refund rules: fee when cancelled early, all of it when the bus is late', async () => {
+  const w = await world({ seats: 2, config: {} }); const a = await w.sold(), b = await w.sold(); await bad(w.call('cancel', { token: a.token }), /how you want your money/); await bad(w.call('cancel', { token: a.token, how: 'card' }), /did not pay by card/); await bad(w.call('cancel', { token: a.token, how: 'bank' }), /account number/); assert.equal((await w.call('booking', { token: a.token })).status, 'paid');
+  await w.call('cancel', { token: a.token, ...TO }); const r = w.db.list('refunds')[0]; assert.equal(r.amount, 36000); assert.equal(r.status, 'asked'); await w.call('depart', { tripId: w.trip, missing: 'onboard' }, OWNER); await w.drive(723); assert.equal(w.db.list('payouts')[0].amount, 38000, 'the cancel fee stays with BES');
+  const x = await world({ seats: 2, config: {} }), c = await x.sold(); x.t += 9 * HOUR; await x.call('cancel', { token: c.token, ...TO }); assert.equal(x.db.list('refunds')[0].amount, 40000);
+});
+test('money is returned only after the passenger asks', async () => {
+  const w = await world({ seats: 2, config: {} }); const a = await w.sold(); await w.call('cancelTrip', { tripId: w.trip, reason: 'Engine' }, OWNER); const r = w.db.list('refunds')[0]; assert.equal(r.status, 'open'); assert.equal(r.amount, 40000); await bad(w.call('refundPaid', { id: r.id, ref: 'X' }, ADMIN), /not asked/);
+  await w.call('refundAsk', { token: a.token, ...TO }); await bad(w.call('refundAsk', { token: a.token, ...TO }), /no money waiting/); await w.call('refundPaid', { id: r.id, ref: 'X' }, ADMIN); await bad(w.call('refundPaid', { id: r.id, ref: 'X' }, ADMIN), /already closed/);
+});
+test('problem on the road: reported once, decided by the office, taken from the owner', async () => {
+  const w = await world({ seats: 2, config: {} }); const a = await w.sold(), b = await w.sold(); await bad(w.call('report', { token: a.token, reason: 'x', ...TO }), /reported once/); await w.go(); await w.call('report', { token: a.token, reason: 'Broke down at Otavi', ...TO }); await bad(w.call('report', { token: a.token, reason: 'again', ...TO }), /once/); const r = w.db.list('refunds')[0];
+  await bad(w.call('refundPaid', { id: r.id, ref: 'X' }, ADMIN), /Decide/); await bad(w.call('refundDecide', { id: r.id, amount: 50000, note: 'n' }, ADMIN), /most you can/); await bad(w.call('refundDecide', { id: r.id, amount: 1, note: 'n' }, OWNER), /not allowed/); const before = w.db.list('payouts')[0].amount; await w.call('refundDecide', { id: r.id, amount: 20000, note: 'Half the trip' }, ADMIN); assert.equal(w.db.list('payouts')[0].amount, before - 15200); await w.call('refundPaid', { id: r.id, ref: 'X' }, ADMIN);
+  await w.drive(723); w.t += 49 * HOUR; await bad(w.call('report', { token: b.token, reason: 'late', ...TO }), /48 hours/);
 });

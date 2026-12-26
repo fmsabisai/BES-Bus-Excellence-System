@@ -17,17 +17,25 @@ Sources: [guidance note](https://www.bon.com.na/CMSTemplates/Bon/Files/bon.com.n
 
 ## 2. When to pay the owner
 
-As you asked, BES releases the money **when the bus is full and everyone has paid**. The risk: the bus is paid for, then breaks down or never leaves, and BES must return every fare from its own pocket until the owner's next trip. Office > Rules can change this to **when the bus leaves**. Seats sold on the road are always added after arrival.
+BES releases **80% when the bus leaves and 20% when it arrives**, together with money for seats sold on the road. Until the bus leaves, BES holds every fare, so a cancelled bus is refunded with the passengers' own money. The 20% covers refunds if the trip goes wrong on the road. A larger refund comes off the owner's next payout, so BES still carries some risk if that owner stops using BES.
+
+Office > Rules can change both numbers, or release money as soon as the bus is full. Put the payout and refund rules in a signed agreement with each owner.
 
 ## 3. Decide these numbers (Office > Rules)
 
 | Rule | Example now |
 |---|---|
 | BES fee | 5% of each fare |
-| Refund before boarding is called / after it / after leaving | 100% / 50% / nothing |
+| Kept from the owner until arrival | 20% |
+| Refund before boarding is called / after it / after leaving | 90% / 50% / nothing |
+| Bus more than this late in leaving: full refund | 2 hours |
+| Time to report a trip that went wrong | 48 hours |
+| Time for the office to pay a refund | 5 working days |
 | Time to pay: card / bank or wallet / cash desk | 15 min / 2 hours / 1 hour |
 | Highest fare for each trip | A guess based on distance |
 | Speed limit for reports | 120 km/h, the general limit on tarred roads. Check if a lower limit applies to buses |
+
+Have a lawyer check the refund rules against Namibian consumer and transport law before launch.
 
 Fares on public transport are regulated. In May 2026 the minister announced a 15% increase ([The Namibian](https://www.namibian.com.na/taxi-fares-increase-to-n15/)), and NABTA warns that overcharging can cost an operator the permit. Get the approved tariff and enter it. Owners then cannot charge more, even in the festive season.
 

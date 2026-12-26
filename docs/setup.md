@@ -14,6 +14,10 @@ GitHub Pages can show the example but cannot run BES, because bookings need a se
 5. Put a web server with HTTPS in front, for example Caddy: `bes.example.com { reverse_proxy localhost:8080 }`. BES must never be used without HTTPS. Close port 8080 to the outside.
 6. Sign in at `/office.html`, change the PIN, and enter your rules, bank account and fares.
 
+## Update the online example
+
+The `web` folder is published from the branch `gh-pages`. After committing a change, run `git subtree push --prefix web origin gh-pages`.
+
 ## Connections
 
 **DPO:** set `DPO_COMPANY_TOKEN` and `DPO_SERVICE_TYPE`. Passengers return to `https://your-server/pay/return`. Test with DPO's test account first: pay, cancel, and close the page halfway.
