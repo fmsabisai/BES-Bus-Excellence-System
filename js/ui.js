@@ -29,7 +29,7 @@ export const STATUS = { open: 'Filling up', full: 'Full, not yet called', boardi
 // ---------- page frame ----------
 export function frame(nav, active) {
   put('header', html`<div class="wrap"><a class="site" href="./index.html"><b>BES</b><i>Bus Excellence System</i></a><nav>${nav.map(([h, l]) => html`<a href="${h}" ${l === active && html`aria-current="page"`}>${l}</a>`)}</nav></div>`);
-  put('footer', html`<div class="wrap"><p><b>BES, Bus Excellence System</b></p><p>Emergency: MVA Fund 9682 &middot; Police 10111</p><p>Road shapes: &copy; OpenStreetMap contributors. Outline: Natural Earth.</p></div>`);
+  put('footer', html`<div class="wrap"><p><b>BES, Bus Excellence System</b></p><p>Emergency: MVA Fund 9682 &middot; Police 10111</p><p><a href="./forms.html">Guides, consents and forms</a> &nbsp; <a href="./forms.html#refund-rules">Refund rules</a> &nbsp; <a href="./forms.html#privacy">Privacy notice</a></p><p>Road shapes: &copy; OpenStreetMap contributors. Outline: Natural Earth.</p></div>`);
 }
 export function demoBar(onChange) {
   if (!api.demo()) return; const el = document.createElement('div'); el.className = 'demo'; $('header').after(el);
@@ -37,7 +37,7 @@ export function demoBar(onChange) {
   draw(); setInterval(draw, 5000);
   el.addEventListener('click', async (e) => { const k = e.target.dataset.demo; if (k === 'skip') api.skipTime(10); if (k === 'reset') { await api.reset(); location.reload(); return; } if (k) { draw(); onChange?.(); } });
 }
-export const PUBLIC_NAV = [['./index.html#/', 'Book a seat'], ['./index.html#/find', 'My ticket'], ['./index.html#/help', 'How it works'], ['./owner.html', 'Bus owners']];
+export const PUBLIC_NAV = [['./index.html#/', 'Book a seat'], ['./index.html#/find', 'My ticket'], ['./index.html#/help', 'How it works'], ['./owner.html', 'Bus owners'], ['./forms.html', 'Documents']];
 
 let toastT; export function toast(m, bad) { let t = $('#toast'); if (!t) { t = document.createElement('div'); t.id = 'toast'; t.setAttribute('role', 'status'); document.body.append(t); } t.textContent = m; t.className = bad ? 'bad show' : 'show'; ($('dialog[open]') || document.body).append(t); clearTimeout(toastT); toastT = setTimeout(() => { t.className = ''; }, 5000); }
 

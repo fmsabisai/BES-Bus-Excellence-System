@@ -28,7 +28,7 @@ export const DEFAULTS = {
   familyDelay: 3,           // minutes the office has to clear a crash alarm before family is told
   quietMinutes: 30,         // no signal for this long is shown as a warning
   maxSeats: 6, maxHolds: 3,
-  speedLimit: 120,
+  speedLimit: 100,          // buses, and minibuses for 12 or more people: regulation 324(1)(b), Road Traffic and Transport Regulations 2001
   bank: { name: 'BES Trust Account (example)', bank: 'Your bank', account: '000 000 000', branch: '000-000' },
   helpPhone: '+264 61 555 0100', officePhone: '+264815550100',
   tariffs: {},              // 'windhoek|oshakati': cents. Overrides the guide fare as the highest allowed fare.

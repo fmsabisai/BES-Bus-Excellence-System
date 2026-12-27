@@ -59,7 +59,7 @@ export function step(core, db, t) {
     if (tr.last?.by === 'phone' && t - tr.last.t < 2 * MIN) continue; // a real phone is moving this bus
     const r = routeOf(tr.stops); let at = tr.last?.t ?? tr.departedAt, km = tr.km || 0; const pts = [], reached = { ...tr.reached }; const gap = Math.max(4900, Math.min(2 * MIN, (t - at) / 6));
     while (at + gap <= t && pts.length < 200) {
-      at += gap; const stop = Object.entries(reached).find(([i, s]) => +i && at - s < 7 * MIN && Math.abs(r.stopKm[i] - km) < 2), kmh = stop ? 0 : 92 + 9 * Math.sin(km / 7);
+      at += gap; const stop = Object.entries(reached).find(([i, s]) => +i && at - s < 7 * MIN && Math.abs(r.stopKm[i] - km) < 2), kmh = stop ? 0 : 91 + 8 * Math.sin(km / 7);
       km = Math.min(r.km, km + kmh * gap / HOUR); r.stopKm.forEach((k, i) => { if (i && !reached[i] && km >= k - 1.5) reached[i] = at; });
       const [lng, lat] = pointAt(r, km); pts.push({ t: at, lat, lng, kmh: Math.round(kmh) });
     }
