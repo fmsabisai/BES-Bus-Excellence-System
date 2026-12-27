@@ -1,4 +1,4 @@
-// Drawings: icons, the coach, the minibus and the road scene. All our own, as SVG, so they are sharp and small.
+// Drawings: icons, the coach and the minibus. All our own, as SVG, so they are sharp and small.
 import { html } from './html.js';
 
 const I = {
@@ -30,11 +30,3 @@ export const minibus = (colour) => { const c = paint(colour), band = c === PAINT
   <g stroke="#0a1f44" stroke-opacity=".3" stroke-width="2.500" fill="none"><path d="M292 108V182M405 108V182M500 108V150"/></g><path d="M304 122h22M418 122h20" stroke="#0a1f44" stroke-width="4" opacity=".6"/>${wheel(150, 178, 29)}${wheel(486, 178, 29)}
   <path d="M556 122q20 4 26 16l-2 6q-18 0-26-8z" fill="#fff6d8" stroke="#8fa3bd" stroke-width="2"/><path d="M58 116h8v24h-8z" fill="#d9363e"/><path d="M470 86q-14-4-15 6v12q0 5 5 5h12q5 0 4-5z" fill="#0b1b38"/></svg>`; };
 export const vehicle = (t) => t.seats > 25 ? coach(t.bus.colour) : minibus(t.bus.colour);
-
-const camelthorn = (x, y, k, c) => html`<g transform="translate(${x} ${y}) scale(${k})" fill="${c}"><path d="M-5 0Q-2-40-14-62L-9-66Q0-50 1-38Q6-58 20-68L24-64Q8-48 7 0Z"/><path d="M-74-66Q-70-92-38-90Q-26-112 6-106Q34-118 50-96Q80-96 80-72Q52-60 20-68Q-10-58-34-64Q-56-58-74-66Z"/></g>`;
-export const scene = () => html`<svg class="scene" viewBox="0 0 1440 560" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><defs><linearGradient id="s-sky" x1="0" y1="0" x2=".35" y2="1"><stop offset="0" stop-color="#06224f"/><stop offset=".5" stop-color="#0f56b8"/><stop offset="1" stop-color="#8ec5f2"/></linearGradient><radialGradient id="s-sun" cx="1130" cy="300" r="420" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset=".25" stop-color="#e5f3ff" stop-opacity=".6"/><stop offset="1" stop-color="#bfe0fb" stop-opacity="0"/></radialGradient><linearGradient id="s-road" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#51617a"/><stop offset="1" stop-color="#26334a"/></linearGradient></defs>
-  <path fill="url(#s-sky)" d="M0 0h1440v560H0z"/><path fill="url(#s-sun)" d="M0 0h1440v560H0z"/><circle cx="1130" cy="296" r="46" fill="#fff"/>
-  <path fill="#2a6bbd" d="M0 372C70 350 120 356 190 330C230 312 250 262 288 236Q300 228 310 240C334 266 342 300 372 316C420 336 452 326 484 300C506 282 524 262 544 270C574 284 590 330 640 344C760 372 880 360 980 350C1100 338 1160 318 1240 322C1330 326 1390 342 1440 338V560H0Z"/>
-  <path fill="#2560ae" d="M0 404C120 372 210 380 330 388C470 398 560 360 680 366C740 368 800 330 868 312C930 330 950 372 1040 384C1160 398 1290 366 1440 376V560H0Z"/><path fill="#1f549f" d="M868 312C884 340 846 356 872 382C900 408 960 400 1040 396V384C950 372 930 330 868 312Z"/>
-  <path fill="#1c4f99" d="M0 424C200 404 420 420 640 412C900 402 1180 420 1440 404V560H0Z"/>${camelthorn(690, 424, .62, '#0c3069')}${camelthorn(96, 432, .9, '#0c3069')}${camelthorn(1392, 416, .7, '#0c3069')}
-  <path fill="#143f80" d="M0 446C300 430 900 440 1440 428V560H0Z"/><path fill="url(#s-road)" d="M0 462H1440V560H0z"/><path fill="#dbe8f6" opacity=".75" d="M0 464h1440v3H0z"/><path stroke="#fff" stroke-width="6" stroke-dasharray="86 54" d="M-20 524H1460" opacity=".85"/></svg>`;

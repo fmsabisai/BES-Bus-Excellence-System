@@ -1,7 +1,8 @@
 import * as api from './api.js';
 import { html, put, $, N$, town, options, at, time, span, frame, demoBar, PUBLIC_NAV, actions, field, select, poll, map, strip, fill, seatPlan, qr, share, whereabouts, STATUS, plural, toast, dialog, closeDialog, localPhone, busLine, driverLine, peopleLine } from './ui.js';
 import { liveMap } from './live.js';
-import { icon, scene, coach, vehicle } from './art.js';
+import { icon, vehicle } from './art.js';
+import { hero, watch } from './hero.js';
 let LM = null; const showLive = (t) => { if (t.status !== 'departed' || !$('#live')) return; if (LM?.id !== t.id) { LM = liveMap(); LM.id = t.id; } LM.attach($('#live')).set([t], { focus: t.id, mark: t.to }); };
 
 const main = $('main'); let S = { from: 'windhoek', to: 'oshakati', n: 1 }, live = [], meta, view = '', cur = null, seats = [], count = 1, timer = 0;
@@ -14,10 +15,10 @@ const searchForm = () => html`<div class="find"><form data-form="search">${selec
 
 const pages = {
   home() {
-    put(main, html`<section class="top1">${scene()}${coach('white', 'OSHAKATI')}<div class="wrap"><h1>Book your bus seat in Namibia</h1><p class="pal">Pay before you go to the open market. We tell you when your bus is loading.</p></div></section>${searchForm()}
+    put(main, html`<section class="top1">${hero()}<div class="wrap"><h1>Book your bus seat in Namibia</h1><p class="pal">Pay before you go to the open market. We tell you when your bus is loading.</p></div></section>${searchForm()}
     <section class="band"><div class="wrap"><h2>Buses today</h2><p class="muted" id="cnt"></p><div class="homel"><ul class="list" id="live"></ul><aside><div id="map"></div></aside></div></div></section>
     <section class="band soft"><div class="wrap"><h2>How it works</h2><ol class="steps"><li>${icon('seat')}<h3>Choose a seat</h3><p>Choose your towns, bus and seat here or at a BES kiosk.</p></li><li>${icon('wallet')}<h3>Pay</h3><p>Pay by card, bank, wallet or cash. Your seat is kept for a short time while you pay.</p></li><li>${icon('sms')}<h3>Wait at home</h3><p>When the bus is full, the owner drives to the pick-up point and you get an SMS with the loading time.</p></li><li>${icon('family')}<h3>Travel</h3><p>Show your ticket code. Your family can follow the bus until you arrive.</p></li></ol></div></section>
-    <section class="band"><div class="wrap cols"><div><h2>Live on the way</h2><p>When a passenger gets off in a town, that seat opens again. People in that town can book it while the bus is still coming, and see when it will arrive.</p></div><div><h2>Do you own a bus?</h2><p>Sell seats before you drive to the market. We pay most of your money when the bus leaves and the rest when it arrives.</p><div class="btns"><a class="btn" href="./owner.html#apply">Register your bus</a><a class="btn alt" href="./forms.html">Paper forms</a></div></div></div></section>`); drawLive();
+    <section class="band"><div class="wrap cols"><div><h2>Live on the way</h2><p>When a passenger gets off in a town, that seat opens again. People in that town can book it while the bus is still coming, and see when it will arrive.</p></div><div><h2>Do you own a bus?</h2><p>Sell seats before you drive to the market. We pay most of your money when the bus leaves and the rest when it arrives.</p><div class="btns"><a class="btn" href="./owner.html#apply">Register your bus</a><a class="btn alt" href="./forms.html">Paper forms</a></div></div></div></section>`); watch($('.top1')); drawLive();
   },
   async results() {
     const r = (await api.call('search', { from: S.from, to: S.to })).filter((t) => t.free >= S.n || !t.open); if (view !== 'results') return;
@@ -71,6 +72,7 @@ const payPanel = (b) => html`<h2>${METHOD[b.method][0]}</h2>${b.method === 'dpo'
 
 const H = {
   search: (d) => { if (d.from === d.to) throw new Error('Choose two different towns.'); S = { from: d.from, to: d.to, n: +d.n || 1 }; go(`#/results/${d.from}/${d.to}/${S.n}`); },
+  still: (d, el) => { const off = el.closest('.top1').classList.toggle('stopped'); el.setAttribute('aria-pressed', off); },
   swap: (d, el) => { const f = el.closest('form'), x = f.from.value; f.from.value = f.to.value; f.to.value = x; },
   choose: (d) => { seats = []; go(`#/trip/${d.id}/${d.from}/${d.to}`); }, openBus: (d) => { const t = live.find((x) => x.id === d.id) || {}; seats = []; go(`#/trip/${d.id}/${t.stops ? t.stops[0] : ''}/${t.stops ? t.stops.at(-1) : ''}`); },
   seat: (d) => { const n = +d.n; if (seats.includes(n)) seats = seats.filter((s) => s !== n); else { if (seats.length >= meta.maxSeats) return toast(`You can book ${meta.maxSeats} seats at a time.`, true); seats.push(n); } drawSeats(); },
