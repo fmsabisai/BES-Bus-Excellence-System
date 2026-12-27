@@ -5,7 +5,7 @@ import { PAPERS, CODES, codeFor } from '../core/registry.js';
 export { PAPERS };
 
 export const STATE = { approved: 'Approved', waiting: 'Waiting for the office', missing: 'Documents missing', ready: 'Not sent yet', declined: 'Not approved', stopped: 'Stopped' };
-export const stateTag = (r) => html`<span class="tag ${r.state === 'approved' ? 'good' : ['declined', 'stopped'].includes(r.state) ? 'red' : r.state === 'waiting' ? '' : 'ink'}">${STATE[r.state]}</span>`;
+export const stateTag = (r) => html`<span class="registry"><span class="tag ${r.state === 'approved' ? 'good' : ['declined', 'stopped'].includes(r.state) ? 'red' : r.state === 'waiting' ? '' : 'ink'}">${STATE[r.state]}</span></span>`;
 const DOC = { waiting: 'Waiting for the office', ok: 'Accepted', rejected: 'Send a new one' }, soon = (d) => d.until && d.until - api.now() < 30 * 864e5;
 const about = (d) => html`${[d.number, d.issued && `issued ${date(d.issued)}`, d.until && !d.issued && `valid until ${date(d.until)}`].filter(Boolean).join(', ')}${d.detail && html`<br>${d.detail}`}`;
 

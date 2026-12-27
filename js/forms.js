@@ -24,7 +24,7 @@ const ALL = { ...DOCS, ...FORMS };
 const paged = (d) => html`<section class="sheet doc"><div class="ph"><div><b>BES</b><i>Bus Excellence System</i></div><span>${d.group === 'consent' ? 'Draft for a lawyer to check' : ''}</span></div><h1>${d.title}</h1><p class="pi">${d.about}</p>${d.body()}</section>`;
 const GROUPS = [['guide', 'Guides', 'Short instructions for everyone who uses BES.'], ['rule', 'Rules and privacy', 'What you can expect from us.'], ['consent', 'Consents to sign', 'Read, print, sign and give to the BES office.'], ['form', 'Application forms', 'Print a form, fill it in with a pen, sign it and bring it to the BES office with your documents. We type it into the same system as online applications.']];
 // Application forms fill one page to the edge. Guides and consents can be longer, so they get margins and page numbers.
-const PAGE = `@page{margin:11mm 15mm 14mm;@bottom-left{content:"BES, ${VERSION}";font:8pt Arial;color:#55575a}@bottom-right{content:"Page " counter(page) " of " counter(pages);font:8pt Arial;color:#55575a}}`;
+const PAGE = `@page{margin:11mm 15mm 14mm;@bottom-left{content:"BES, ${VERSION}";font:8pt Lato,Arial;color:#55627a}@bottom-right{content:"Page " counter(page) " of " counter(pages);font:8pt Lato,Arial;color:#55627a}}`;
 const pageCss = document.head.appendChild(document.createElement('style'));
 
 function draw() {
