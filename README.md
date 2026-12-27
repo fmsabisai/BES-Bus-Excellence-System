@@ -8,7 +8,19 @@ BES helps owners of long-distance buses in Namibia to fill their buses, get paid
 
 **Online example: https://fmsabisai.github.io/BES-Bus-Excellence-System/** It runs only in your own browser. Do not enter real details.
 
-**Application forms to print or share:** [bus owner](web/forms/BES-bus-owner-form.pdf), [bus](web/forms/BES-bus-form.pdf), [driver](web/forms/BES-driver-form.pdf). The [forms page](https://fmsabisai.github.io/BES-Bus-Excellence-System/forms.html) also sends them on WhatsApp. How registration works, and which documents are needed: [docs/registration.md](docs/registration.md).
+**Guides, consents and forms (PDF):** the [documents page](https://fmsabisai.github.io/BES-Bus-Excellence-System/forms.html) has them all to read, download or send on WhatsApp.
+
+| Guides and rules | Consents to sign (drafts) | Application forms |
+|---|---|---|
+| [Passenger guide](web/guides/BES-passenger-guide.pdf) | [Bus owner agreement and consent](web/consents/BES-bus-owner-agreement.pdf) | [Bus owner application](web/forms/BES-bus-owner-form.pdf) |
+| [Guide for families](web/guides/BES-family-guide.pdf) | [Driver consent](web/consents/BES-driver-consent.pdf) | [Bus registration](web/forms/BES-bus-form.pdf) |
+| [Bus owner guide](web/guides/BES-bus-owner-guide.pdf) | [Passenger consent](web/consents/BES-passenger-consent.pdf) | [Driver registration](web/forms/BES-driver-form.pdf) |
+| [Driver guide](web/guides/BES-driver-guide.pdf) | [Consent for a child to travel](web/consents/BES-child-travel-consent.pdf) |  |
+| [Office and cash desk guide](web/guides/BES-office-guide.pdf) |  |  |
+| [Refund rules](web/guides/BES-refund-rules.pdf) |  |  |
+| [Privacy notice](web/guides/BES-privacy-notice.pdf) |  |  |
+
+How registration works, and which documents are needed: [docs/registration.md](docs/registration.md). About the guides and consents: [docs/documents.md](docs/documents.md).
 
 On your own computer:
 
@@ -26,7 +38,7 @@ Open http://localhost:8080. All people, buses and money are made up, and everyth
 | `/track.html` | Family: follow the bus from the ticket's private link | none |
 | `/owner.html` | Bus owner, driver | 0815550101, 0815550111 |
 | `/owner.html#apply` | A new bus owner applies | none |
-| `/forms.html` | Paper forms: download, print, WhatsApp | none |
+| `/forms.html` | Guides, consents and paper forms: read, download, print, WhatsApp | none |
 | `/office.html` | BES office, cash desk | 0815550100, 0815550120 |
 | `/kiosk.html` | The kiosk screen. Add `?full&town=oshakati` to run it on a tablet | none |
 

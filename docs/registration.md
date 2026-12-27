@@ -58,3 +58,5 @@ Sources: [Road Traffic and Transport Regulations 2001](http://www.lac.org.na/law
 ## Changing the list or the forms
 
 The list is `PAPERS` in `web/core/registry.js`. The website, the office and the paper forms all use it. After a change, run `npm run demo` and `node tools/forms.cjs http://localhost:8080` to make new PDFs.
+
+An owner also accepts the bus owner agreement, and each driver signs the driver consent. See [documents.md](documents.md).

@@ -33,7 +33,7 @@ Office > Rules can change both numbers, or release money as soon as the bus is f
 | Time for the office to pay a refund | 5 working days |
 | Time to pay: card / bank or wallet / cash desk | 15 min / 2 hours / 1 hour |
 | Highest fare for each trip | A guess based on distance |
-| Speed limit for reports | 120 km/h, the general limit on tarred roads. Check if a lower limit applies to buses |
+| Speed limit for reports | 100 km/h, the limit for buses and for minibuses for 12 or more people (regulation 324, Road Traffic and Transport Regulations, 2001). A server that was set up earlier keeps its saved limit: change it in Office > Rules |
 
 Have a lawyer check the refund rules against Namibian consumer and transport law before launch.
 
@@ -53,6 +53,17 @@ Fares on public transport are regulated. In May 2026 the minister announced a 15
 - Drivers must agree to being tracked, and passengers must be told what is stored: name, phone, trip, and the family number.
 - Decide who checks registrations, and confirm the document list in [registration.md](registration.md) with the Roads Authority. BES will hold copies of IDs and licences, so also ask a lawyer about privacy duties.
 
-## 6. Start small
+## 6. Guides and consents
+
+The [guides, consents and forms](documents.md) are drafts written from what the system does. Before real use:
+
+- Let a lawyer check the bus owner agreement, the three consents, the refund rules and the privacy notice.
+- Namibia has no general data protection law in force yet. A Data Protection Bill is expected in Parliament in February 2027 ([The Brief](https://thebrief.com.na/2026/12/namibias-data-protection-bill-to-advance-in-parliament-in-february-2027/)). Check the documents again when it passes.
+- The Electronic Transactions Act 4 of 2019 has a consumer chapter (sections 34 and 35) that was not yet in force when we checked. Its text asks websites to show full contact details, the full price and the terms. The 7-day right to cancel leaves out transport for a set date or period ([the Act](https://www.lac.org.na/laws/annoSTAT/Electronic%20Transactions%20Act%204%20of%202019.pdf)).
+- Decide how long bookings and payments are kept. BES does not delete them by itself.
+- Put a printed passenger guide, the refund rules and the privacy notice at every kiosk and desk. The kiosk screen does not show them.
+- Have the documents translated into the languages your passengers use.
+
+## 7. Start small
 
 One owner, one route (for example Windhoek to Oshakati), phones as trackers, and one staffed desk. Run it beside the old way for a month, then add trackers, then the first kiosk.
