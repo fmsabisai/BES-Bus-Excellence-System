@@ -71,5 +71,6 @@ export function step(core, db, t) {
     }
     if (pts.length) db.tx(() => core.actions.points[1]({ points: pts, battery: 97, signal: 71 }, { role: 'device', id: 'trk' + tr.busId, name: 'Tracker' }));
   }
-  core.tick();
+  core.tick(); // the example pretends that ordinary messages have left. Safety messages wait, to show how the office sends them
+  const m = db.list('messages', (x) => x.status === 'queued' && x.kind !== 'safety' && t - x.t > 2 * MIN); if (m.length) db.tx(() => m.forEach((x) => db.put('messages', { ...x, status: 'opened', by: 'Example' })));
 }

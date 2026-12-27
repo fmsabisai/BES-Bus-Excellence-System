@@ -2,7 +2,7 @@
 
 BES helps owners of long-distance buses in Namibia to fill their buses, get paid and keep passengers safe. Passengers book on the web or at a kiosk, stay at home until the bus is loading, and let family follow the trip.
 
-**Status: working first version.** The web system, server and rules are tested. The tracker and kiosk programs have not yet run on real hardware, and the driver app has not yet been on a real trip. DPO, SMS and the bank account must be connected before real use, and a real server keeps bookings closed until the office has confirmed the approvals. Read [docs/before-launch.md](docs/before-launch.md) first.
+**Status: working first version.** The web system, server and rules are tested. The tracker and kiosk programs have not yet run on real hardware, and the driver app has not yet been on a real trip. DPO, automatic messages and the bank account must be connected before real use, and a real server keeps bookings closed until the office has confirmed the approvals. Read [docs/before-launch.md](docs/before-launch.md) first.
 
 ## Try it
 
@@ -65,7 +65,7 @@ The `web` folder also works alone on GitHub Pages as an example: the same rules 
 1. The owner opens a trip: bus, towns, fare (never above the highest allowed fare), latest leaving time and pick-up point.
 2. Passengers choose a seat and pay. An unpaid seat is kept for a limited time and then opens again.
 3. When every seat is paid, the bus is **full**. The owner is told. The money stays with BES until the bus leaves.
-4. The owner drives to the open market and calls boarding. Everyone gets an SMS with the place and time.
+4. The owner drives to the open market and calls boarding. Everyone gets a message with the place and time.
 5. The driver checks tickets by scanning or typing the code, then leaves. Extra luggage is paid to the driver here, not to BES. 80% of the owner's money is released now, and the rest when the bus arrives.
 6. When someone gets off in a town, that seat is sold again **from that town onwards**, while the bus is still on its way there. The page shows when the bus arrives.
 7. Family sees the bus move on a live street map until the passenger arrives, with the distance left and arrival time. The position comes from the driver's phone or the bus tracker. After a strong jolt the phone asks the driver if everyone is OK, and a person at BES checks before families are told: [docs/safety.md](docs/safety.md).
@@ -79,7 +79,7 @@ The `web` folder also works alone on GitHub Pages as an example: the same rules 
 |---|---|
 | `web/core` | The rules: seats, payments, payouts, arrival times, safety. Used by the server and the browser example |
 | `web` | All pages. No build step |
-| `server` | The API with sign-in, DPO Pay and SMS. Runs on your own computer or VPS with SQLite and a daily backup |
+| `server` | The API with sign-in, DPO Pay, WhatsApp and SMS. Runs on your own computer or VPS with SQLite and a daily backup |
 | `functions`, `firebase` | The same API on Firebase, with Firestore. See [docs/firebase.md](docs/firebase.md) |
 | `android` | BES Driver app (Kotlin): scans tickets, follows the bus, feels strong jolts |
 | `firmware/tracker` | Bus tracker: ESP32, 4G, GPS and motion sensor |

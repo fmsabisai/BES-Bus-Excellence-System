@@ -5,7 +5,7 @@
 ```
 Passenger phone ─┐
 Family phone ────┤                      ┌─ DPO Pay (cards and other methods)
-Owner, driver ───┼── HTTPS ── BES server┼─ SMS provider
+Owner, driver ───┼── HTTPS ── BES server┼─ WhatsApp, SMS
 Office, desk ────┤            + SQLite  └─ Bank statement (pasted by the office)
 Kiosk (ESP32-S3) ┤
 Bus tracker ─────┘

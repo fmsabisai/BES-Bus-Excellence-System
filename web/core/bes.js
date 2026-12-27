@@ -7,6 +7,7 @@ import { createRegistry } from './registry.js';
 import { createPoints, POINTS } from './points.js';
 import { createParcels } from './parcels.js';
 import { createSafety } from './safety.js';
+import { lifeOf, waiting, secret as hasPin, byNeed } from './messages.js';
 
 export class BesError extends Error { constructor(m, status = 400) { super(m); this.status = status; } }
 const no = (m, s) => { throw new BesError(m, s); };
@@ -59,13 +60,18 @@ const name = (id) => TOWNS[id]?.name ?? id;
 const first = (n) => String(n).split(' ')[0];
 const busName = (b) => b.brand ? `${b.brand} (${b.reg})` : b.reg; // Okalongo Liner (N 1201 SH)
 
-export function createCore({ db, now = Date.now, randomBytes, hash = async (s) => s, verify = async (s, h) => s === h, site = '', strictOffice = false }) {
+export function createCore({ db, now = Date.now, randomBytes, hash = async (s) => s, verify = async (s, h) => s === h, site = '', strictOffice = false, senders = [] }) { // senders: 'whatsapp', 'sms'. None: the office sends by hand
   const pick = (n) => { let s = ''; while (s.length < n) for (const b of randomBytes(n)) if (b < 248 && s.length < n) s += ABC[b % 31]; return s; };
   const id = (p) => p + pick(9), secret = () => pick(26);
   const cfg = () => ({ ...DEFAULTS, ...(db.get('config', 'main') || {}) });
   const need = (t, i, what) => db.get(t, String(i ?? '')) ?? no(`${what} not found.`, 404);
   const log = (actor, what, data = {}) => db.put('log', { id: id('l'), t: now(), by: actor?.name || actor?.role || 'system', what, ...data });
-  const sms = (phone, body, kind) => { if (phone) db.put('messages', { id: id('m'), t: now(), phone, body, kind, status: 'queued' }); };
+  const unsent = (key) => db.list('messages', (m) => m.key === key && waiting(m)), unsay = (key) => unsent(key).forEach((m) => db.put('messages', { ...m, status: 'replaced' }));
+  function sms(phone, body, kind, { key, until } = {}) { // key: a newer message with the same key takes the place of one that has not left yet
+    if (!phone) return; if (key) unsay(key); const stop = db.get('stops', phone);
+    db.put('messages', { id: id('m'), t: now(), until: until || now() + lifeOf(kind), phone, body, kind, status: stop ? 'failed' : 'queued', ...(stop ? { why: 'This person wrote STOP. Phone them if it matters' } : {}), ...(key ? { key } : {}) });
+  }
+  const told = (key) => db.list('messages', (m) => m.key === key && (senders.length ? true : ['sent', 'opened'].includes(m.status))).length > 0; // did this person hear anything from us?
 
   // ---------- trips and seats ----------
   let P, K, S; // points, parcels and safety
@@ -252,7 +258,7 @@ export function createCore({ db, now = Date.now, randomBytes, hash = async (s) =
   const R = createRegistry({ db, now, id, randomBytes, no, text, cleanPhone, sms, log, hash, need, active: ACTIVE, busName });
   P = createPoints({ db, now, id, pick, no, text, cents, cleanPhone, log, cfg, need, active: ACTIVE });
   K = createParcels({ db, now, id, pick, newCode, secret, no, text, cents, cleanPhone, sms, log, cfg, need, N$, clock, name, busName, eta, legOf, canBoardAt, askRefund, payTo, refundsOf, asked, settle, earn: P.earn, myTrip, driverOf, site, active: ACTIVE });
-  S = createSafety({ db, now, id, no, need, text, sms, log, cfg, clock, name, busName, first, bookingsOf, routeOf, trackUrl, ticketUrl });
+  S = createSafety({ db, now, id, no, need, text, sms, told, drop: unsay, unsent, log, cfg, clock, name, busName, first, bookingsOf, routeOf, trackUrl, ticketUrl });
   const A = {
     ...S.actions,
     ...R.actions, ...P.actions, ...K.actions,
@@ -364,7 +370,7 @@ export function createCore({ db, now = Date.now, randomBytes, hash = async (s) =
       return { trips: db.list('trips', (t) => ACTIVE.includes(t.status)).map((t) => ({ ...ownTrip(t), owner: users[t.ownerId].name })), incidents: recent('incidents', 20).map((n) => S.view(n, { role: 'admin' })),
         payouts: recent('payouts', 60).map((p) => ({ ...p, owner: users[p.ownerId].name, phone: users[p.ownerId].phone, bank: users[p.ownerId].bank || '', trips: p.trips.map((t) => { const x = db.get('trips', t); return `${busName(db.get('buses', x.busId))} to ${name(x.stops.at(-1))}`; }) })),
         refunds: recent('refunds', 60), payments: recent('payments', 60), held: db.list('bookings', (b) => b.status === 'held' && live(b)).map((b) => ({ code: b.code, name: b.seats[0].name, phone: b.phone, total: b.total, method: b.method, holdUntil: b.holdUntil })),
-        buses: db.list('buses').map((b) => ({ ...b, owner: users[b.ownerId].name })), registry: R.all(), users: db.list('users').map(({ pin, ...u }) => u), devices: db.list('devices').map(({ key, ...d }) => d), messages: recent('messages', 60).map((m) => ({ ...m, body: m.body.replace(/PIN: \d{6}/, 'PIN: ******') })), log: recent('log', 60), config: cfg(), parcels: K.all(), points: P.all(), launch: launch(),
+        buses: db.list('buses').map((b) => ({ ...b, owner: users[b.ownerId].name })), registry: R.all(), users: db.list('users').map(({ pin, ...u }) => u), devices: db.list('devices').map(({ key, ...d }) => d), senders, messages: [...db.list('messages', waiting).sort(byNeed).slice(0, 200), ...db.list('messages', (m) => !waiting(m)).sort((x, y) => y.t - x.t).slice(0, 60)].map(({ key, waId, ...m }) => ({ ...m, hush: hasPin(m), body: m.body.replace(/PIN: \d{6}/, 'PIN: ******') })), log: recent('log', 60), config: cfg(), parcels: K.all(), points: P.all(), launch: launch(),
         cash: { got, back, out, balance: got - back - out, rewards: db.list('bookings', (b) => b.discOwner).reduce((s, b) => s + b.discOwner, 0), agents: db.list('users', (u) => u.role === 'agent').map((u) => ({ id: u.id, name: u.name, due: agentDue(u.id) })) } }; }],
     statement: [OFFICE, ({ text: s }, a) => { // pasted bank statement: date, description with the booking code, amount
       const out = []; for (const raw of String(s || '').slice(0, 2e5).split(/\r?\n/)) { const line = raw.trim(); if (!line) continue; const has = (b) => new RegExp(`(^|[^A-Z0-9])(BES[- ]?)?${b.code}(?![A-Z0-9])`).test(line.toUpperCase()), codes = [...db.list('bookings', has), ...db.list('parcels', has)];
@@ -383,6 +389,9 @@ export function createCore({ db, now = Date.now, randomBytes, hash = async (s) =
     setConfig: [OFFICE, (g, a) => { const c = cfg(), num = (k, lo, hi) => { if (g[k] !== undefined) { const v = Number(g[k]); if (!(v >= lo && v <= hi)) no(`Check the value for ${k}.`); c[k] = v; } }; num('commission', 0, 30); num('cardCost', 0, 10); num('parcelFee', 0, 50); num('parcelMax', 0, 2e6); if (g.parcelPrice) c.parcelPrice = { s: cents(g.parcelPrice.s, 'the price'), m: cents(g.parcelPrice.m, 'the price') }; if (g.bags) c.bags = text(g.bags, 'the luggage text', 300); if (g.points) c.points = P.setRules(g.points); num('holdback', 0, 100); num('cancelFee', 0, 100); num('lateHours', 0, 48); num('problemHours', 1, 720); num('refundDays', 1, 60); num('refundAfterCall', 0, 100); num('bookingCutoff', 0, 120); num('askSeconds', 30, 300); num('calmMinutes', 0, 120); num('quietMinutes', 5, 240); num('speedLimit', 40, 160);
       if (g.payoutAt) c.payoutAt = ['full', 'departed'].includes(g.payoutAt) ? g.payoutAt : c.payoutAt; if (g.methods) c.methods = { dpo: !!g.methods.dpo, transfer: !!g.methods.transfer, agent: !!g.methods.agent }; if (g.bank) c.bank = Object.fromEntries(['name', 'bank', 'account', 'branch'].map((k) => [k, text(g.bank[k], 'the bank details', 60)])); if (g.helpPhone) c.helpPhone = text(g.helpPhone, 'the help number', 30); if (g.officePhone) c.officePhone = cleanPhone(g.officePhone); if (g.backupPhone !== undefined) c.backupPhone = cleanPhone(g.backupPhone, false);
       if (g.tariff) { const { from, to, amount } = g.tariff; if (!pathBetween(from, to)) no('Choose two different towns.'); const x = { ...c.tariffs }; delete x[`${to}|${from}`]; x[`${from}|${to}`] = cents(amount, 'the highest fare'); c.tariffs = x; } db.put('config', { ...c, id: 'main' }); log(a, 'Changed settings'); return c; }],
+    msgOpen: [OFFICE, ({ id: i }, a) => { const m = need('messages', i, 'Message'); if (hasPin(m)) no('A first PIN is private. It cannot be sent by hand.'); if (!waiting(m)) no('This message is not waiting any more.'); db.put('messages', { ...m, status: 'opened', by: a.name, sentAt: now() }); return { ok: true }; }],
+    msgBack: [OFFICE, ({ id: i }) => { const m = need('messages', i, 'Message'); if (!['opened', 'skipped'].includes(m.status)) no('This message cannot be put back.'); if (m.key && db.list('messages', (x) => x.key === m.key && x.t > m.t).length) no('There is a newer message for this person.'); db.put('messages', { ...m, status: 'queued', until: Math.max(m.until || 0, now() + 10 * MIN) }); return { ok: true }; }],
+    msgSkip: [OFFICE, ({ id: i }, a) => { const m = need('messages', i, 'Message'); if (!waiting(m)) no('This message is not waiting any more.'); db.put('messages', { ...m, status: 'skipped', by: a.name }); if (m.kind === 'safety') log(a, 'Did not send a safety message', { ref: m.phone }); return { ok: true }; }],
     launchCheck: [OFFICE, ({ id: key, ok, note }, a) => { if (!Object.hasOwn(CHECKS, key)) no('Unknown check.'); const c = cfg(); c.checks = { ...c.checks }; if (ok) c.checks[key] = { t: now(), by: a.name, note: text(note, 'the reference, date or person', 160) }; else { delete c.checks[key]; if (CHECKS[key].for === 'open') c.open = false; else c.parcelsOn = false; } db.put('config', { ...c, id: 'main' }); log(a, ok ? 'Confirmed for launch' : 'Took back a launch check', { ref: CHECKS[key].label, reason: note }); return launch(); }],
     launchSwitch: [OFFICE, ({ what, on }, a) => { if (!['open', 'parcelsOn'].includes(what)) no('Unknown switch.'); const c = cfg(), l = launch(); if (on) { const left = l.list.filter((x) => x.for === what && !x.ok); if (left.length) no(`First: ${left.map((x) => x.label.toLowerCase()).join('; ')}.`); } c[what] = !!on; db.put('config', { ...c, id: 'main' }); log(a, `${on ? 'Opened' : 'Closed'} ${what === 'open' ? 'bookings' : 'parcels'}`); return launch(); }],
     desk: [DESK, (_, a) => ({ due: agentDue(a.id), sales: db.list('payments', (p) => p.agentId === a.id).sort((x, y) => y.t - x.t).slice(0, 30) })],
@@ -419,7 +428,7 @@ export function createCore({ db, now = Date.now, randomBytes, hash = async (s) =
       R.tick(); P.tick(); K.tick(); const touched = new Set();
       for (const b of db.list('bookings', (x) => x.status === 'held' && x.holdUntil <= now())) { drop(b, 'expired'); touched.add(b.tripId); }
       for (const t of touched) { const tr = db.get('trips', t); checkFull(tr); tellWatchers(tr); }
-      S.tick();
+      S.tick(); for (const m of db.list('messages', (x) => waiting(x) && now() >= (x.until || x.t + lifeOf('')))) db.put('messages', { ...m, status: 'old' });
       for (const tr of db.list('trips', (t) => t.status === 'open' && t.leaveBy <= now() && !t.nagged)) { tr.nagged = true; db.put('trips', tr); sms(db.get('users', tr.ownerId).phone, `BES: ${busName(db.get('buses', tr.busId))} has reached its latest leaving time. Close sales and call boarding, or cancel the trip.`, 'nag'); }
     });
   }

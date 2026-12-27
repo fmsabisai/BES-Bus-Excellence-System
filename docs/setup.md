@@ -22,7 +22,9 @@ The `web` folder is published from the branch `gh-pages`. After committing a cha
 
 **DPO:** set `DPO_COMPANY_TOKEN` and `DPO_SERVICE_TYPE`. Passengers return to `https://your-server/pay/return`. Test with DPO's test account first: pay, cancel, and close the page halfway.
 
-**SMS:** BES sends `{"to": "+264811234567", "text": "..."}` to `SMS_URL`. If your provider needs another form, change `sendSms` in `server/server.js`.
+**SMS:** BES sends `{"to": "+264811234567", "text": "..."}` to `SMS_URL`. If your provider needs another form, change `bySms` in `server/app.js`.
+
+**WhatsApp:** see [messages.md](messages.md).
 
 **Map:** BES starts with the free OpenStreetMap street map. Its [rules](https://operations.osmfoundation.org/policies/tiles/) say commercial services can lose access at any time, so before you grow, take a plan with a map provider and set `MAP_TILES` (an address with `{z}/{x}/{y}`) and `MAP_CREDIT`.
 

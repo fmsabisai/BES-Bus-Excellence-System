@@ -10,11 +10,11 @@
 
 The page `forms.html` lets anyone download, print or send the empty forms on WhatsApp.
 
-The office types a paper form in at **Office > Registrations**. It is saved in the same tables, with the same checks, as an online application. BES gives it a form number (for example D-0032) to write on the paper, and a scan of the signed form is needed before approval. The first PIN goes to the person's own phone by SMS. The office cannot see it on screen.
+The office types a paper form in at **Office > Registrations**. It is saved in the same tables, with the same checks, as an online application. BES gives it a form number (for example D-0032) to write on the paper, and a scan of the signed form is needed before approval. The first PIN goes to the person's own phone by SMS. The office cannot see it on screen, and it never goes on WhatsApp. Without an SMS provider, ask the person to apply online instead: there they choose their own PIN.
 
 ## Checking
 
-1. The office opens a registration, looks at each document and accepts or refuses it. A refusal is sent to the owner by SMS with the reason.
+1. The office opens a registration, looks at each document and accepts or refuses it. A refusal is sent to the owner with the reason.
 2. When every needed document is accepted, the office records how it checked them (originals seen, or checked with the Roads Authority) and approves.
 3. An owner gets the full account only after approval. A bus can take bookings only when the owner, the bus and its driver are approved, the driver's licence code fits the weight of the bus, and no document ends before the trip does.
 4. BES warns the owner 30 and 7 days before a document ends. After that, new trips are stopped until the new one is accepted.

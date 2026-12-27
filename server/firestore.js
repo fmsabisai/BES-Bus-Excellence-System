@@ -4,7 +4,7 @@
 import { createStore } from '../web/core/store.js';
 import { BesError } from '../web/core/bes.js';
 
-export const TABLES = ['bookings', 'buses', 'config', 'customers', 'devices', 'docs', 'drivers', 'gifts', 'handins', 'incidents', 'log', 'messages', 'parcels', 'payments', 'payouts', 'points', 'refunds', 'sessions', 'trips', 'users', 'watches'];
+export const TABLES = ['bookings', 'buses', 'config', 'customers', 'devices', 'docs', 'drivers', 'gifts', 'handins', 'incidents', 'log', 'messages', 'parcels', 'payments', 'payouts', 'points', 'refunds', 'sessions', 'stops', 'trips', 'users', 'watches'];
 const FRESH = 3000; // ms: after this long we look at the counter again
 class Stale extends Error {}
 

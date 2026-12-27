@@ -1,4 +1,4 @@
-// The BES API: sign-in, limits, documents, DPO Pay, SMS and background work.
+// The BES API: sign-in, limits, documents, DPO Pay, WhatsApp, SMS and background work.
 // It does not know where the data is kept. server.js runs it with SQLite on your own machine, functions/index.js with Firestore on Firebase.
 //   db   the rows in memory (web/core/store.js)
 //   run  runs a change and answers only after it is safely saved
@@ -9,14 +9,16 @@ import { promisify } from 'node:util';
 import { createCore, BesError, cleanPhone } from '../web/core/bes.js';
 import { exampleDoc } from '../web/core/demo.js';
 import { createDpo } from './dpo.js';
+import { createWhatsApp } from './whatsapp.js';
+import { byNeed, secret } from '../web/core/messages.js';
 
 const kdf = promisify(scrypt), sha = (s) => createHash('sha256').update(s).digest('hex'), HOUR = 3600e3;
 export const hash = async (s) => { const salt = randomBytes(16); return `s$${salt.toString('hex')}$${(await kdf(s, salt, 32)).toString('hex')}`; };
 export const verify = async (s, h) => { const [k, salt, key] = String(h).split('$'), ok = k === 's' && key?.length === 64; const got = await kdf(s, Buffer.from(ok ? salt : '00', 'hex'), 32); return ok && timingSafeEqual(got, Buffer.from(key, 'hex')); };
 const fileType = (b) => b.length < 100 ? null : b.subarray(0, 3).equals(Buffer.from([255, 216, 255])) ? 'image/jpeg' : b.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex')) ? 'image/png' : b.subarray(0, 5).toString() === '%PDF-' ? 'application/pdf' : null; // by content, not by name
 
-export function createApp({ db, run = async (f) => f(), docs, site, demo = false, tiles, dpoKeys = {}, sms = {}, identify = null, authConfig = null, strictOffice = false, https = site.startsWith('https:') }) {
-  const core = createCore({ db, randomBytes, hash, verify, site, strictOffice }), dpo = createDpo({ ...dpoKeys, site });
+export function createApp({ db, run = async (f) => f(), docs, site, demo = false, tiles, dpoKeys = {}, sms = {}, whatsapp = {}, identify = null, authConfig = null, strictOffice = false, https = site.startsWith('https:') }) {
+  const wa = createWhatsApp(whatsapp), core = createCore({ db, randomBytes, hash, verify, site, strictOffice, senders: [wa.ready && 'whatsapp', sms.url && 'sms'].filter(Boolean) }), dpo = createDpo({ ...dpoKeys, site });
   const hits = new Map(); // simple limit: n requests per window for each key
   function limit(key, n, ms) { const t = Date.now(), h = hits.get(key); if (!h || h.end < t) return void hits.set(key, { c: 1, end: t + ms }); if (++h.c > n) throw new BesError('Too many tries. Please wait a few minutes.', 429); }
 
@@ -67,7 +69,7 @@ export function createApp({ db, run = async (f) => f(), docs, site, demo = false
   const READ = new Set(['ping', 'meta', 'live', 'trip', 'follow', 'booking', 'me', 'parcel', 'parcelInfo', 'parcelBuses', 'search', 'quote', 'home', 'account', 'desk', 'deskFind', 'application']); // these never change data
   const LOOK = new Set(['ping', 'meta', 'live', 'trip', 'follow', 'booking', 'me', 'parcel', 'parcelInfo', 'account']);
   const LIMITS = { apply: [20, HOUR], docPut: [80, 600e3], find: [10, 60e3], parcelFind: [10, 60e3], book: [12, 60e3], parcelLog: [12, 60e3], watch: [6, 60e3], payStart: [12, 60e3], payCheck: [30, 60e3], parcelGive: [30, 60e3] };
-  async function bodyOf(req, most) { if (req.rawBody) { if (req.rawBody.length > most) throw new BesError('Too much data.', 413); return req.rawBody.toString('utf8'); } let body = ''; for await (const c of req) { body += c; if (body.length > most) throw new BesError('Too much data.', 413); } return body; }
+  async function bodyOf(req, most) { if (req.rawBody) { if (req.rawBody.length > most) throw new BesError('Too much data.', 413); return req.rawBody.toString('utf8'); } const l = []; let n = 0; for await (const c of req) { l.push(c); if ((n += c.length) > most) throw new BesError('Too much data.', 413); } return Buffer.concat(l).toString('utf8'); }
   async function api(action, req, res) {
     if (req.method !== 'POST' || !String(req.headers['content-type']).startsWith('application/json')) throw new BesError('Use POST with JSON.', 405);
     const actor = await actorOf(req); if (LOOK.has(action)) limit('read:' + req.ip, 20000, 60e3); else limit('all:' + (actor.role === 'public' ? req.ip : actor.id), 600, 60e3); // thousands of phones can share one address on a cellphone network
@@ -77,7 +79,7 @@ export function createApp({ db, run = async (f) => f(), docs, site, demo = false
     let args; try { args = JSON.parse(body || '{}'); } catch { throw new BesError('Bad JSON.'); } if (!args || typeof args !== 'object') throw new BesError('Bad request.');
     if (['book', 'method', 'parcelLog', 'parcelMethod'].includes(action) && args.method === 'dpo' && !dpo.ready && !demo) throw new BesError('Card payment is not available now. Choose another way to pay.');
     if (Object.hasOwn(EXTRA, action)) return EXTRA[action](args, actor, req, res); if (READ.has(action)) return core.call(action, args, actor);
-    const out = await run(() => core.call(action, args, actor)); await Promise.race([sendSms(), new Promise((r) => setTimeout(r, 4000).unref())]).catch((e) => console.error('SMS:', e.message)); return out;
+    const out = await run(() => core.call(action, args, actor)); await Promise.race([sendMessages(), new Promise((r) => setTimeout(r, 4000).unref())]).catch((e) => console.error('Messages:', e.message)); return out;
   }
   async function handle(req, res, path) { // true when the request was for the API
     if (path !== '/pay/return' && !path.startsWith('/api/')) return false;
@@ -86,6 +88,10 @@ export function createApp({ db, run = async (f) => f(), docs, site, demo = false
         limit('ret:' + req.ip, 30, 60e3); const q = new URL(req.url, 'http://x').searchParams, t = q.get('TransID') || q.get('TransactionToken'), b = t && db.list('bookings', (x) => x.dpoToken === t)[0], p = t && !b && db.list('parcels', (x) => x.dpoToken === t)[0];
         if (b || p) await checkDpo(b || p).catch((e) => console.error('DPO check failed:', e.message)); res.writeHead(303, { Location: b ? `/index.html#/ticket/${b.token}` : p ? `/parcel.html#/p/${p.token}` : '/index.html#/find', 'Cache-Control': 'private, no-store' }); res.end(); return true;
       }
+      if (path === '/api/whatsapp') { // Meta calls this address: once to check it, then with news about messages
+        limit('wa:' + req.ip, 3000, 60e3); if (req.method === 'GET') { const h = wa.hello(new URL(req.url, 'http://x').searchParams); res.writeHead(h === null ? 403 : 200, { 'Content-Type': 'text/plain', 'Cache-Control': 'private, no-store' }); res.end(h ?? ''); return true; }
+        const got = wa.read(await bodyOf(req, 3e6), req.headers['x-hub-signature-256']); if (!got) throw new BesError('Not allowed.', 403); await hear(got); res.writeHead(200); res.end(); return true;
+      }
       const out = await api(path.slice(5), req, res); res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store' }); res.end(JSON.stringify(out ?? null));
     } catch (e) { fail(res, e, path); }
     return true;
@@ -93,17 +99,31 @@ export function createApp({ db, run = async (f) => f(), docs, site, demo = false
   function fail(res, e, path) { const known = e instanceof BesError; if (!known) console.error(new Date().toISOString(), path, e); if (!res.headersSent) res.writeHead(known ? e.status : 500, { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store' }); res.end(JSON.stringify({ error: known ? e.message : 'Something went wrong. Please try again.' })); }
 
   // ---------- background work ----------
-  let smsBusy = false;
-  async function sendSms() { // sms.url gets {"to","text"} as JSON; adapt here to your provider
-    if (!sms.url || smsBusy) return; smsBusy = true;
+  let busy = false; // WhatsApp first, then SMS. What cannot go by itself waits in Office > Messages
+  const bySms = (m) => fetch(sms.url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(sms.auth ? { Authorization: sms.auth } : {}) }, body: JSON.stringify({ to: m.phone, text: m.body }), signal: AbortSignal.timeout(15e3) }).then((r) => r.ok ? { ok: true } : { ok: false, later: true, why: `The SMS company answered ${r.status}` }, () => ({ ok: false, later: true, why: 'The SMS company did not answer' })); // sms.url gets {"to","text"} as JSON; adapt here to your provider
+  const useWa = (m) => wa.ready && !m.noWa && !secret(m);
+  const failed = (m, why) => sms.url ? { status: 'queued', noWa: true, tries: 0, next: 0, why } : { status: 'failed', why }; // WhatsApp could not: try SMS. No SMS: a person must act
+  async function sendMessages() {
+    if (busy || !wa.ready && !sms.url) return; busy = true;
     try {
-      const list = db.list('messages', (x) => x.status === 'queued' && (x.tries || 0) < 5).sort((a, b) => ['alarm', 'safety'].includes(b.kind) - ['alarm', 'safety'].includes(a.kind) || a.t - b.t).slice(0, 25); if (!list.length) return;
-      const ok = await Promise.all(list.map((m) => fetch(sms.url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(sms.auth ? { Authorization: sms.auth } : {}) }, body: JSON.stringify({ to: m.phone, text: m.body }), signal: AbortSignal.timeout(15e3) }).then((r) => r.ok, () => false)));
-      await run(() => db.tx(() => list.forEach((m, i) => db.put('messages', { ...m, status: ok[i] ? 'sent' : (m.tries || 0) >= 4 ? 'failed' : 'queued', tries: (m.tries || 0) + 1 }))));
-    } finally { smsBusy = false; }
+      const t = Date.now(), list = db.list('messages', (x) => x.status === 'queued' && (x.next || 0) <= t && (!x.until || x.until > t) && (useWa(x) || sms.url)).sort(byNeed).slice(0, 25); if (!list.length) return;
+      const got = await Promise.all(list.map((m) => useWa(m) ? wa.send(m) : bySms(m)));
+      await run(() => db.tx(() => list.forEach((old, i) => {
+        const r = got[i], m = db.get('messages', old.id), w = useWa(old), tries = (old.tries || 0) + 1; if (!m) return; if (r.ok) return void db.put('messages', { ...m, status: 'sent', via: w ? 'whatsapp' : 'sms', sentAt: Date.now(), tries, why: '', ...(r.id ? { waId: r.id } : {}) });
+        if (m.status !== 'queued') return; db.put('messages', { ...m, tries, why: r.why, ...(r.later && tries < 5 ? { next: Date.now() + tries * 20e3 } : w ? failed(m, r.why) : { status: 'failed' }) });
+      })));
+    } finally { busy = false; }
+  }
+  async function hear({ news, words }) {
+    const RANK = { sent: 0, delivered: 1, read: 2 }, all = news.map((s) => [s, db.list('messages', (m) => m.waId === s.id)[0]]);
+    if (all.some(([s, m]) => !m && Date.now() - s.t < 2 * 60e3)) throw new BesError('Not saved yet. Please send again.', 503); // Meta was faster than our own saving; it tries again
+    await run(() => db.tx(() => {
+      for (const [s, x] of all) { const m = x && db.get('messages', x.id); if (!m || m.status !== 'sent') continue; if (s.status === 'failed') db.put('messages', { ...m, ...failed(m, s.why || 'WhatsApp could not deliver it') }); else if ((RANK[s.status] ?? -1) > (RANK[m.got] ?? -1)) db.put('messages', { ...m, got: s.status }); }
+      for (const w of words) if (['stop', 'unsubscribe'].includes(w.text)) db.put('stops', { id: w.phone, t: Date.now() }); else if (w.text === 'start') db.del('stops', w.phone);
+    }));
   }
   async function sweepDpo() { // payments where the passenger closed the page before coming back
     if (!dpo.ready) return; const t = Date.now(); for (const n of ['bookings', 'parcels']) for (const b of db.list(n, (x) => x.dpoToken && ['held', 'logged', 'expired', 'cancelled'].includes(x.status) && !x.paid && t - x.t < 6 * HOUR)) await checkDpo(b).catch((e) => console.error('DPO check failed:', e.message)); }
   const sweep = () => { const t = Date.now(); for (const [k, h] of hits) if (h.end < t) hits.delete(k); const old = db.list('sessions', (s) => s.end < t); return old.length ? run(() => db.tx(() => old.forEach((s) => db.del('sessions', s.id)))) : null; };
-  return { core, handle, fail, dpo, tick: () => run(() => core.tick()), sendSms, sweepDpo, sweep };
+  return { core, handle, fail, dpo, tick: () => run(() => core.tick()), sendMessages, sweepDpo, sweep };
 }

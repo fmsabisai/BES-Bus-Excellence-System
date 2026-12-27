@@ -46,7 +46,7 @@ Fares on public transport are regulated. In May 2026 the minister announced a 15
 - **DPO Pay merchant account.** You receive a company token and a service type. Ask which payment methods are switched on for Namibia, what refunds cost and how soon money is settled.
   **Compare its price with the 3% fee first:** a card payment can cost more than BES earns on it.
 - **Firebase pay-as-you-go plan**, with a budget alert. See [firebase.md](firebase.md).
-- **SMS provider** with a Namibian sender name. Without it, people without a smartphone get no messages and crash alarms reach nobody by phone.
+- **Messages.** Until WhatsApp Business or an SMS provider is connected, a person must send every message by hand from Office > Messages, day and night. An alarm then shows only on the BES pages. Connect one of them before regular trips. An SMS provider also reaches people without WhatsApp. See [messages.md](messages.md).
 - **Bank account** for transfers and instant payments. Namibia's instant payment system was reported to have started in June 2026 ([The Brief](https://thebrief.com.na/2026/07/namibia-becomes-fourth-african-country-to-launch-instant-payments-system/)). Ask your bank if it can send payment messages to your server, so that nobody has to paste statements.
 
 ## 5. People and safety

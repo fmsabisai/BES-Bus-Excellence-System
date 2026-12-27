@@ -8,8 +8,8 @@ import { routeOf, pointAt } from '../web/core/route.js';
 
 const MIN = 60e3, HOUR = 60 * MIN, OWNER = { id: 'o1', role: 'owner', name: 'Owner' }, DRIVER = { id: 'dr1', role: 'driver', name: 'Johannes', ownerId: 'o1' }, OTHER = { id: 'dr2', role: 'driver', name: 'Other', ownerId: 'o1' }, ADMIN = { id: 'a1', role: 'admin', name: 'Office' }, DEV = { role: 'device', id: 'd1', name: 'Tracker' };
 const FAMILY = '+264815999999', OFFICE = '+264815550100', BOSS = '+264811111111';
-async function world({ seats = 2, go = true } = {}) {
-  const w = { t: Date.UTC(2027, 0, 10, 6) }; w.db = createStore(); w.core = createCore({ db: w.db, now: () => w.t, randomBytes, site: 'https://x/' });
+async function world({ seats = 2, go = true, senders = ['sms'] } = {}) {
+  const w = { t: Date.UTC(2027, 0, 10, 6) }; w.db = createStore(); w.core = createCore({ db: w.db, now: () => w.t, randomBytes, site: 'https://x/', senders });
   w.db.put('users', { id: 'o1', role: 'owner', name: 'Owner', phone: BOSS }); for (const [i, p] of [['1', '811111113'], ['2', '811111114']]) { w.db.put('drivers', { id: 'dr' + i, ownerId: 'o1', name: 'D' + i, phone: '+264' + p, code: 'C', dob: 0, approved: true }); w.db.put('buses', { id: 'b' + i, ownerId: 'o1', reg: `N ${i} W`, name: 'Quantum', colour: 'White', seats, driver: 'D' + i, driverId: 'dr' + i, driverPhone: '+264' + p, approved: true }); }
   w.db.put('devices', { id: 'd1', type: 'tracker', name: 'T', busId: 'b1' }); w.call = (a, g, who) => w.core.call(a, g, who);
   w.open = async (busId) => (await w.call('openTrip', { busId, from: 'windhoek', to: 'oshakati', fare: 40000, leaveBy: w.t + 6 * HOUR, place: 'Open market' }, OWNER)).id; w.trip = await w.open('b1');

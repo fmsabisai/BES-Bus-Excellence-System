@@ -4,7 +4,7 @@
 |---|---|
 | Web pages | Firebase Hosting |
 | Rules and API | One Cloud Function, `api`, in Belgium (`europe-west1`). Firebase Hosting cannot connect to a function in Johannesburg |
-| Clock: ends unpaid bookings, sends SMS, checks card payments | Cloud Function `clock`, every minute, also in Belgium |
+| Clock: ends unpaid bookings, sends messages, checks card payments | Cloud Function `clock`, every minute, also in Belgium |
 | Data | Firestore, in Johannesburg |
 | Uploaded documents | Cloud Storage, in Johannesburg |
 | Sign-in with Google or an email link | Firebase Authentication |
@@ -32,11 +32,11 @@ BES_ADMIN_EMAIL=<email of the first office person>
 BES_ADMIN_NAME=<name>
 ```
 
-5. Save the keys as one secret. `clock` is a long random text. Add the DPO and SMS keys when you have them.
+5. Save the keys as one secret. `clock` is a long random text. Add the DPO, SMS and WhatsApp keys when you have them (see [messages.md](messages.md)).
 
 ```
 firebase functions:secrets:set BES_KEYS --project <project id>
-{"clock":"...","dpoToken":"","dpoService":"","smsUrl":"","smsAuth":""}
+{"clock":"...","dpoToken":"","dpoService":"","smsUrl":"","smsAuth":"","waToken":"","waPhone":"","waSecret":"","waVerify":""}
 ```
 
 6. `npm install --prefix functions`, then `firebase deploy --project <project id>`.

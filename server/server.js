@@ -37,7 +37,7 @@ async function sweepDocs() { if (DEMO) return; const used = new Set(db.list('doc
 const AUTH = E.BES_AUTH ? JSON.parse(E.BES_AUTH) : null; let identify = null;
 if (AUTH && !DEMO) { const [{ initializeApp }, { getAuth }] = await Promise.all([import('firebase-admin/app'), import('firebase-admin/auth')]), auth = getAuth(initializeApp({ projectId: AUTH.projectId })); identify = async (t) => { const p = await auth.verifyIdToken(t); return { uid: p.uid, email: p.email, verified: p.email_verified, name: p.name }; }; }
 
-const app = createApp({ db, docs, site: SITE, demo: DEMO, tiles: TILES, dpoKeys: { token: E.DPO_COMPANY_TOKEN, service: E.DPO_SERVICE_TYPE, url: E.DPO_URL }, sms: { url: E.SMS_URL, auth: E.SMS_AUTH }, identify, authConfig: AUTH, strictOffice: E.BES_OFFICE_EMAIL_ONLY === '1' }), { core } = app;
+const app = createApp({ db, docs, site: SITE, demo: DEMO, tiles: TILES, dpoKeys: { token: E.DPO_COMPANY_TOKEN, service: E.DPO_SERVICE_TYPE, url: E.DPO_URL }, sms: { url: E.SMS_URL, auth: E.SMS_AUTH }, whatsapp: { token: E.WA_TOKEN, phone: E.WA_PHONE_ID, secret: E.WA_APP_SECRET, verify: E.WA_VERIFY, lang: E.WA_LANG || undefined, url: E.WA_URL || undefined }, identify, authConfig: AUTH, strictOffice: E.BES_OFFICE_EMAIL_ONLY === '1' }), { core } = app;
 
 // ---------- web pages ----------
 const TYPE = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.pdf': 'application/pdf', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.apk': 'application/vnd.android.package-archive' };
@@ -64,7 +64,7 @@ if (add > 0) {
   const file = process.argv[load + 1], all = JSON.parse(await readFile(file, 'utf8')); if (db.names().length) { console.error('This database is not empty. Nothing was changed.'); process.exitCode = 1; } else { db.tx(() => { for (const [t, rows] of Object.entries(all.tables)) for (const r of rows) db.put(t, r); }); for (const [n, b] of Object.entries(all.files || {})) await writeFile(join(DOCS, n), Buffer.from(b, 'base64'), { mode: 0o600 }); console.log(Object.entries(all.tables).map(([t, r]) => `${t}: ${r.length}`).join('\n')); }
 } else {
   if (DEMO) await seed(db, { now: Date.now, randomBytes, hash });
-  every(5e3, () => DEMO ? step(core, db, Date.now()) : app.tick()); every(4e3, app.sendSms); every(60e3, app.sweepDpo); every(24 * 3600e3, backup); every(3600e3, sweepDocs); every(60e3, app.sweep); if (!DEMO) await backup();
-  server.listen(PORT, () => console.log(`BES ${DEMO ? 'demo ' : ''}is running at ${SITE}${app.dpo.ready ? '' : '  (DPO not set up)'}${E.SMS_URL ? '' : '  (SMS not set up)'}`));
+  every(5e3, () => DEMO ? step(core, db, Date.now()) : app.tick()); every(4e3, app.sendMessages); every(60e3, app.sweepDpo); every(24 * 3600e3, backup); every(3600e3, sweepDocs); every(60e3, app.sweep); if (!DEMO) await backup();
+  server.listen(PORT, () => console.log(`BES ${DEMO ? 'demo ' : ''}is running at ${SITE}${app.dpo.ready ? '' : '  (DPO not set up)'}${E.WA_TOKEN || E.SMS_URL ? '' : '  (messages are sent by hand from the office page)'}`));
   for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { server.close(); sql.close(); process.exit(0); });
 }
