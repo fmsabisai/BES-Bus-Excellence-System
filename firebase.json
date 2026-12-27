@@ -1,0 +1,26 @@
+{
+  "hosting": {
+    "public": "web",
+    "ignore": ["**/.*"],
+    "rewrites": [
+      { "source": "/api/**", "function": { "functionId": "api", "region": "africa-south1" } },
+      { "source": "/pay/return", "function": { "functionId": "api", "region": "africa-south1" } }
+    ],
+    "headers": [
+      { "source": "**", "headers": [
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "Referrer-Policy", "value": "no-referrer" },
+        { "key": "X-Frame-Options", "value": "DENY" },
+        { "key": "Permissions-Policy", "value": "geolocation=(self), camera=(self)" },
+        { "key": "Strict-Transport-Security", "value": "max-age=31536000" },
+        { "key": "Cache-Control", "value": "no-cache" },
+        { "key": "Content-Security-Policy", "value": "default-src 'self'; script-src 'self' https://apis.google.com; frame-src https://*.firebaseapp.com; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org; base-uri 'none'; form-action 'self'; frame-ancestors 'none'" }
+      ] },
+      { "source": "**/*.@(woff2|png|svg)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800" }] }
+    ]
+  },
+  "functions": [{ "source": "functions", "codebase": "bes", "runtime": "nodejs24", "predeploy": ["node tools/pack.mjs"], "ignore": ["node_modules", ".git", "*.log", ".secret.local"] }],
+  "firestore": { "rules": "firebase/firestore.rules", "indexes": "firebase/indexes.json" },
+  "storage": { "rules": "firebase/storage.rules" },
+  "emulators": { "hosting": { "port": 5000 }, "functions": { "port": 5001 }, "firestore": { "port": 8085 }, "auth": { "port": 9099 }, "storage": { "port": 9199 }, "ui": { "enabled": false }, "singleProjectMode": true }
+}

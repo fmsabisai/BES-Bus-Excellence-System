@@ -1,0 +1,7 @@
+// Browsers never read or write the database. Only the BES server does, and it checks every request.
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} { allow read, write: if false; }
+  }
+}

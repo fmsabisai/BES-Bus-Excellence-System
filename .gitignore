@@ -7,3 +7,10 @@ firmware/*/src/config.h
 crash_test*
 !crash_test.cpp
 source_data/
+functions/lib/
+functions/.env*
+functions/.secret.local
+*-debug.log
+firebase-debug*
+.firebase/
+bes-copy*.json

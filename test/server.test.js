@@ -19,6 +19,7 @@ const raw = (path) => new Promise((r) => { const s = connect(PORT, '127.0.0.1', 
 test('server from first start to a paid ticket', async (t) => {
   const made = spawnSync(process.execPath, [js, '--add-admin', 'Office Person', '0811230000'], { env, encoding: 'utf8' }); const pin = /PIN: (\d{6})/.exec(made.stdout)[1]; await up();
   t.after(async () => { if (proc.exitCode === null) await down(); fake.close(); rmSync(dir, { recursive: true, force: true }); });
+  assert.match(made.stdout, /Bookings are closed/);
   assert.equal((await call('office')).s, 401); assert.equal((await call('login', { phone: '0811230000', pin: '000000' })).s, 401);
   const office = { Cookie: (await call('login', { phone: '0811230000', pin })).cookie }; assert.equal((await call('office', {}, office)).s, 200);
   const person = { kind: 'person', name: 'Owner', phone: '0811230001', town: 'Windhoek', address: 'A 1', fleet: 1, bank: 'B 1', pin: '222222', agree: 'yes' }; assert.equal((await call('apply', person)).s, 200); const own = { Cookie: (await call('login', { phone: '0811230001', pin: '222222' })).cookie }; assert.equal((await call('office', {}, own)).s, 403);
@@ -33,7 +34,8 @@ test('server from first start to a paid ticket', async (t) => {
   const dev = (await call('addDevice', { type: 'tracker', name: 'T1', busId: bus.id }, office)).j; assert.equal((await call('points', { points: [] }, { 'X-Device': dev.id, 'X-Key': dev.key })).s, 200); assert.equal((await call('points', { points: [] }, { 'X-Device': dev.id, 'X-Key': 'wrong' })).s, 401);
   const all = JSON.stringify((await call('office', {}, office)).j); assert.ok(!/"pin"|"key"|s\$[0-9a-f]{32}/.test(all), 'no PINs or keys leave the server');
 
-  const b = (await call('book', { tripId: trip.id, from: 'windhoek', to: 'oshakati', names: ['Anna'], phone: '0811230009', method: 'dpo' })).j; assert.match((await call('payStart', { token: b.token })).j.url, /payv2\.php\?ID=TOK-1/); assert.equal((await call('demoPay', { token: b.token })).s, 404, 'example payments are off on the real server');
+  const want = { tripId: trip.id, from: 'windhoek', to: 'oshakati', names: ['Anna'], phone: '0811230009', method: 'dpo' }; assert.match((await call('book', want)).j.error, /not open/); await call('setConfig', { bank: { name: 'BES', bank: 'B', account: '1', branch: '1' }, helpPhone: '1', officePhone: '0811230000' }, office); for (const x of (await call('office', {}, office)).j.launch.list) if (x.id && x.for === 'open') await call('launchCheck', { id: x.id, ok: true, note: 'Test' }, office); assert.equal((await call('launchSwitch', { what: 'open', on: true }, office)).s, 200);
+  assert.equal((await call('loginEmail', { token: 'x' })).s, 404); const b = (await call('book', want)).j; assert.match((await call('payStart', { token: b.token })).j.url, /payv2\.php\?ID=TOK-1/); assert.equal((await call('demoPay', { token: b.token })).s, 404, 'example payments are off on the real server');
   await fetch(`${U}/pay/return?TransID=TOK-1&CCDapproval=1`, { redirect: 'manual' }); assert.equal((await call('booking', { token: b.token })).j.status, 'held', 'coming back without paying does not count');
   paid = '000'; amount = '1.00'; await call('payCheck', { token: b.token }); assert.equal((await call('booking', { token: b.token })).j.status, 'held', 'a wrong amount does not count');
   await down(); await up(); assert.equal((await call('booking', { token: b.token })).j.status, 'held', 'the booking is still there after a restart'); assert.equal((await call('office', {}, office)).s, 200);

@@ -4,6 +4,7 @@ import { N$ } from '../core/bes.js';
 import * as api from './api.js';
 import { html, part } from './html.js';
 import { icon } from './art.js';
+import { emailBlock } from './signin.js';
 // The logo. on = the background it stands on: light, dark or black (one colour, for receipts)
 export const logo = (on) => html`<img class="logo on-${on}" src="./brand/short-${on === 'black' ? 'black' : `for-${on}-backgrounds`}.svg" width="95" height="41" alt="BES">`;
 export const bigLogo = html`<img class="biglogo" src="./brand/logo-for-dark-backgrounds.svg" width="890" height="408" alt="BES, Bus Excellence System">`;
@@ -31,8 +32,8 @@ export const STATUS = { open: 'Filling up', full: 'Full, not yet called', boardi
 export function frame(nav, active) {
   put('header', html`<div class="wrap"><a class="site" href="./index.html">${logo('light')}${logo('dark')}<i>Bus Excellence System</i></a><nav>${nav.map(([h, l]) => html`<a href="${h}" ${l === active && html`aria-current="page"`}>${l}</a>`)}</nav></div>`);
   const pub = nav === PUBLIC_NAV; document.body.classList.toggle('public', pub); let bar = $('.tabbar'); if (pub && !bar) { bar = document.createElement('nav'); bar.className = 'tabbar'; bar.setAttribute('aria-label', 'Menu'); document.body.append(bar); } // phones: the menu is at the bottom, near the thumb
-  if (pub) put(bar, html`${[['home', 'Book'], ['ticket', 'My ticket'], ['help', 'Help'], ['bus', 'Owners'], ['papers', 'Documents']].map(([i, l], n) => html`<a href="${nav[n][0]}" ${nav[n][1] === active && html`aria-current="page"`}>${icon(i)}${l}</a>`)}`);
-  put('footer', html`<div class="wrap">${bigLogo}<p>Emergency: MVA Fund 9682 &middot; Police 10111</p><p><a href="./forms.html">Guides, consents and forms</a> &nbsp; <a href="./forms.html#refund-rules">Refund rules</a> &nbsp; <a href="./forms.html#privacy">Privacy notice</a></p><p>Road shapes: &copy; OpenStreetMap contributors. Outline: Natural Earth.</p></div>`);
+  if (pub) put(bar, html`${[['home', 'Book', 0], ['parcel', 'Parcels', 1], ['ticket', 'My ticket', 2], ['user', 'Account', 3], ['help', 'Help', 4]].map(([i, l, n]) => html`<a href="${nav[n][0]}" ${nav[n][1] === active && html`aria-current="page"`}>${icon(i)}${l}</a>`)}`);
+  put('footer', html`<div class="wrap">${bigLogo}<p>Emergency: MVA Fund 9682 &middot; Police 10111</p><p><a href="./owner.html">Bus owners and drivers</a> &nbsp; <a href="./forms.html">Guides, consents and forms</a> &nbsp; <a href="./forms.html#refund-rules">Refund rules</a> &nbsp; <a href="./forms.html#privacy">Privacy notice</a></p><p>Road shapes: &copy; OpenStreetMap contributors. Outline: Natural Earth.</p></div>`);
 }
 export function demoBar(onChange) {
   if (!api.demo()) return; const el = document.createElement('div'); el.className = 'demo'; $('header').after(el);
@@ -40,7 +41,7 @@ export function demoBar(onChange) {
   draw(); setInterval(draw, 5000);
   el.addEventListener('click', async (e) => { const k = e.target.dataset.demo; if (k === 'skip') api.skipTime(10); if (k === 'reset') { await api.reset(); location.reload(); return; } if (k) { draw(); onChange?.(); } });
 }
-export const PUBLIC_NAV = [['./index.html#/', 'Book a seat'], ['./index.html#/find', 'My ticket'], ['./index.html#/help', 'How it works'], ['./owner.html', 'Bus owners'], ['./forms.html', 'Documents']];
+export const PUBLIC_NAV = [['./index.html#/', 'Book a seat'], ['./parcel.html', 'Send a parcel'], ['./index.html#/find', 'My ticket'], ['./account.html', 'My account'], ['./index.html#/help', 'How it works'], ['./owner.html', 'Bus owners'], ['./forms.html', 'Documents']];
 
 let toastT; export function toast(m, bad) { let t = $('#toast'); if (!t) { t = document.createElement('div'); t.id = 'toast'; t.setAttribute('role', 'status'); document.body.append(t); } t.textContent = m; t.className = bad ? 'bad show' : 'show'; ($('dialog[open]') || document.body).append(t); clearTimeout(toastT); toastT = setTimeout(() => { t.className = ''; }, 5000); }
 
@@ -109,7 +110,9 @@ export function signIn(who, H, done) { // shared by owners, drivers, office and 
   const ex = { owner: [['owner', 'Bus owner', '0815550101'], ['driver', 'Driver', '0815550111']], office: [['admin', 'Office', '0815550100'], ['agent', 'Cash agent', '0815550120']] }[who];
   H.signin = async (d) => { await api.call('login', d); await done(); };
   H.example = async (d) => { await api.call('login', { phone: d.phone, pin: '123456' }); await done(); };
+  const pin = html`<form data-form="signin" class="panel">${who === 'office' && api.strict() && html`<h2 style="margin-bottom:12px">Cash desks</h2>`}${field('Cellphone number', 'phone', html`type="tel" autocomplete="username" inputmode="tel" required`)}${field('6-digit PIN', 'pin', html`type="password" autocomplete="current-password" inputmode="numeric" maxlength="6" required`)}<p class="err" role="alert"></p><button class="btn">Sign in</button></form>`;
+  const mail = api.mail() && html`<div class="panel"><h2>${who === 'owner' ? 'Sign in with email' : 'Office staff'}</h2>${who === 'owner' && html`<p>For owners and drivers who have added an email to their account.</p>`}${emailBlock(H, 'staff', done, who === 'owner' ? 'owner@example.com' : 'office@example.com')}</div>`;
   return html`<section class="band sun"><div class="wrap narrow"><h1>${who === 'owner' ? 'Bus owners and drivers' : 'BES office'}</h1><p class="pal">${who === 'owner' ? 'Fill your bus, call boarding, follow it on the road and see your money.' : 'Payments, payouts, safety alarms and devices.'}</p>
-  <form data-form="signin" class="panel">${field('Cellphone number', 'phone', html`type="tel" autocomplete="username" inputmode="tel" required`)}${field('6-digit PIN', 'pin', html`type="password" autocomplete="current-password" inputmode="numeric" maxlength="6" required`)}<p class="err" role="alert"></p><button class="btn">Sign in</button></form>
+  ${who === 'office' ? [mail, pin] : [pin, mail]}
   ${api.demo() && html`<div class="panel"><b>Look around with an example account</b><div class="btns">${ex.map(([, l, p]) => html`<button class="btn alt" data-do="example" data-phone="${p}">${l}</button>`)}</div></div>`}${who === 'owner' && html`<div class="panel"><h2>New to BES?</h2><p>Apply online, or print a form and bring it to our office.</p><div class="btns"><button class="btn red" data-do="apply">Register as a bus owner</button><a class="btn alt" href="./forms.html">Paper forms</a></div></div>`}</div></section>`;
 }

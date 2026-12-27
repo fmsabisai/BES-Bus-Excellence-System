@@ -8,6 +8,7 @@ export function createStore({ load = () => ({}), save = () => {} } = {}) {
   const key = (t, i) => t + '\n' + i, copy = (r) => r && structuredClone(r);
   const db = {
     reload,
+    names: () => [...T.keys()],
     get: (t, i) => { const k = key(t, i); return copy(j?.has(k) ? j.get(k)[2] : table(t).get(i)); },
     put: (t, r) => { if (!r?.id) throw new Error('row needs an id'); if (!j) return db.tx(() => db.put(t, r)); j.set(key(t, r.id), [t, r.id, copy(r)]); return r; },
     del: (t, i) => { if (!j) return db.tx(() => db.del(t, i)); j.set(key(t, i), [t, i, null]); },

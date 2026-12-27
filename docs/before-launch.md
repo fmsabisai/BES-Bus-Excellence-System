@@ -1,6 +1,6 @@
 # Before BES takes real money
 
-Prices, fees, times and bank details in the software are examples. These points need a decision or a signature from people, not code.
+A new real server starts with bookings **closed**. Office > Opening lists what must be confirmed, and by whom. Prices, fees, times and bank details in the software are examples. These points need a decision or a signature from people, not code.
 
 ## 1. Holding other people's money (do this first)
 
@@ -25,7 +25,9 @@ Office > Rules can change both numbers, or release money as soon as the bus is f
 
 | Rule | Example now |
 |---|---|
-| BES fee | 5% of each fare |
+| BES fee | 3% of each fare. See [money.md](money.md), also for card costs |
+| Card cost that the owner carries | 0%. Decide after DPO gives its price |
+| Points | 1 for each N$10, rewards worth about 1%, paid by BES |
 | Kept from the owner until arrival | 20% |
 | Refund before boarding is called / after it / after leaving | 90% / 50% / nothing |
 | Bus more than this late in leaving: full refund | 2 hours |
@@ -42,6 +44,8 @@ Fares on public transport are regulated. In May 2026 the minister announced a 15
 ## 4. Accounts to open
 
 - **DPO Pay merchant account.** You receive a company token and a service type. Ask which payment methods are switched on for Namibia, what refunds cost and how soon money is settled.
+  **Compare its price with the 3% fee first:** a card payment can cost more than BES earns on it.
+- **Firebase pay-as-you-go plan**, with a budget alert. See [firebase.md](firebase.md).
 - **SMS provider** with a Namibian sender name. Without it, people without a smartphone get no messages and crash alarms reach nobody by phone.
 - **Bank account** for transfers and instant payments. Namibia's instant payment system was reported to have started in June 2026 ([The Brief](https://thebrief.com.na/2026/07/namibia-becomes-fourth-african-country-to-launch-instant-payments-system/)). Ask your bank if it can send payment messages to your server, so that nobody has to paste statements.
 
@@ -64,6 +68,13 @@ The [guides, consents and forms](documents.md) are drafts written from what the 
 - Put a printed passenger guide, the refund rules and the privacy notice at every kiosk and desk. The kiosk screen does not show them.
 - Have the documents translated into the languages your passengers use.
 
-## 7. Start small
+## 7. Parcels, points and luggage
+
+- **Parcels** need answers from CRAN and the Roads Authority first, and stay switched off until then. See [parcels.md](parcels.md).
+- **Points** are free, cannot be cashed and are accepted only by BES, so they should not be electronic money. Mention them in the letter to the Bank of Namibia. If you offer lucky draws or prizes, ask a lawyer about the gambling and lottery laws first.
+- **Extra luggage** is between the passenger, the driver and the owner. BES says so on the trip page, the ticket, the SMS messages, the kiosk and in the guides. Let the lawyer check that the owner agreement says who pays for lost luggage.
+- **Personal data** is kept by Google in South Africa. Sign-in is checked by Google and can use other countries. The privacy notice says so. Ask the lawyer to check this against the Data Protection Bill.
+
+## 8. Start small
 
 One owner, one route (for example Windhoek to Oshakati), phones as trackers, and one staffed desk. Run it beside the old way for a month, then add trackers, then the first kiosk.
