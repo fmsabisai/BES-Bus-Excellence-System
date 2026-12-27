@@ -3,8 +3,8 @@
 | Part | Where |
 |---|---|
 | Web pages | Firebase Hosting |
-| Rules and API | One Cloud Function, `api`, in Johannesburg (`africa-south1`) |
-| Clock: ends unpaid bookings, sends SMS, checks card payments | Cloud Function `clock`, every minute |
+| Rules and API | One Cloud Function, `api`, in Belgium (`europe-west1`). Firebase Hosting cannot connect to a function in Johannesburg |
+| Clock: ends unpaid bookings, sends SMS, checks card payments | Cloud Function `clock`, every minute, also in Belgium |
 | Data | Firestore, in Johannesburg |
 | Uploaded documents | Cloud Storage, in Johannesburg |
 | Sign-in with Google or an email link | Firebase Authentication |

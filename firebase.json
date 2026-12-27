@@ -3,8 +3,8 @@
     "public": "web",
     "ignore": ["**/.*"],
     "rewrites": [
-      { "source": "/api/**", "function": { "functionId": "api", "region": "africa-south1" } },
-      { "source": "/pay/return", "function": { "functionId": "api", "region": "africa-south1" } }
+      { "source": "/api/**", "function": { "functionId": "api", "region": "europe-west1" } },
+      { "source": "/pay/return", "function": { "functionId": "api", "region": "europe-west1" } }
     ],
     "headers": [
       { "source": "**", "headers": [

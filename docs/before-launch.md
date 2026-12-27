@@ -73,7 +73,7 @@ The [guides, consents and forms](documents.md) are drafts written from what the 
 - **Parcels** need answers from CRAN and the Roads Authority first, and stay switched off until then. See [parcels.md](parcels.md).
 - **Points** are free, cannot be cashed and are accepted only by BES, so they should not be electronic money. Mention them in the letter to the Bank of Namibia. If you offer lucky draws or prizes, ask a lawyer about the gambling and lottery laws first.
 - **Extra luggage** is between the passenger, the driver and the owner. BES says so on the trip page, the ticket, the SMS messages, the kiosk and in the guides. Let the lawyer check that the owner agreement says who pays for lost luggage.
-- **Personal data** is kept by Google in South Africa. Sign-in is checked by Google and can use other countries. The privacy notice says so. Ask the lawyer to check this against the Data Protection Bill.
+- **Personal data** is kept by Google in South Africa, and the server that works with it is in Belgium. Sign-in is checked by Google and can use other countries. The privacy notice says so. Ask the lawyer to check this against the Data Protection Bill.
 
 ## 8. Start small
 
