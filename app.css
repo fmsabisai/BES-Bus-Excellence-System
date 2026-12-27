@@ -139,3 +139,4 @@ input,select,textarea{border-radius:10px;border-color:#b4c2d6}input:focus,select
 @media(max-width:1000px){.find.pf form{grid-template-columns:minmax(0,1fr) 48px minmax(0,1fr)}.find.pf .btn{grid-column:1/-1}}@media(max-width:700px){.find.pf form{grid-template-columns:minmax(0,1fr) 48px}}
 @media(max-width:600px){.rewards li{align-items:flex-start;flex-direction:column}.rrow{grid-template-columns:repeat(2,minmax(0,1fr));border-top:1px solid var(--line);padding-top:10px}.rrow .f:first-of-type{grid-column:1/-1}}
 .psteps+.ticket{margin-top:22px}h2+.f,h2+.two,h2+.sizes{margin-top:14px}
+h2+.google,h2+div>.google:first-child{margin-top:14px}
