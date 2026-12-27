@@ -1,5 +1,6 @@
 // Adverts, posters and the picture guide. The files are made with tools/advert.
 // This page is only on GitHub Pages: big files on Firebase Hosting would cost money (see "ignore" in firebase.json).
+import { dress } from './links.js';
 import { frame, PUBLIC_NAV, toast, $ } from './ui.js';
 const NAMES = ['Front page', 'Book your seat', 'Travel day', 'Family follows the bus', 'Points and free seats', 'For bus owners', 'Good to know'];
 $('.steps7').innerHTML = NAMES.map((n, i) => `<a href="./media/guide/page-${i + 1}.png" target="_blank" rel="noopener"><img src="./media/guide/small-${i + 1}.jpg" width="400" height="566" loading="lazy" alt="Page ${i + 1}: ${n}"></a>`).join('');
@@ -14,3 +15,4 @@ if (navigator.canShare) for (const b of document.querySelectorAll('[data-send]')
     } finally { b.disabled = false; } };
 }
 frame(PUBLIC_NAV, 'Documents');
+dress($('main'));
