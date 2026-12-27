@@ -11,6 +11,7 @@ functions/lib/
 functions/.env*
 functions/.secret.local
 *-debug.log
+media downloads/
 firebase-debug*
 .firebase/
 bes-copy*.json

@@ -14,6 +14,8 @@ BES helps owners of long-distance buses in Namibia to fill their buses, get paid
 
 **Guides, consents and forms (PDF):** the [documents page](https://fmsabisai.github.io/BES-Bus-Excellence-System/forms.html) has them all to read, download or send on WhatsApp.
 
+**Adverts and picture guide:** the [media page](https://fmsabisai.github.io/BES-Bus-Excellence-System/media.html) has the TV and phone adverts, posters and a [picture guide](web/media/BES-picture-guide.pdf). How they are made: [tools/advert](tools/advert).
+
 | Guides and rules | Consents to sign (drafts) | Application forms |
 |---|---|---|
 | [Passenger guide](web/guides/BES-passenger-guide.pdf) | [Bus owner agreement and consent](web/consents/BES-bus-owner-agreement.pdf) | [Bus owner application](web/forms/BES-bus-owner-form.pdf) |
@@ -47,6 +49,7 @@ Open http://localhost:8080. All people, buses and money are made up, and everyth
 | `/owner.html` | Bus owner, driver | 0815550101, 0815550111 |
 | `/owner.html#apply` | A new bus owner applies | none |
 | `/forms.html` | Guides, consents and paper forms: read, download, print, WhatsApp | none |
+| `/media.html` | Adverts, posters and picture guide. Only on GitHub Pages | none |
 | `/office.html` | BES office, cash desk | 0815550100, 0815550120 |
 | `/kiosk.html` | The kiosk screen. Add `?full&town=oshakati` to run it on a tablet | none |
 
@@ -89,4 +92,4 @@ This checks the rules and the real server, including double booking, late and re
 
 ## Credits
 
-Road shapes: © OpenStreetMap contributors, [ODbL](https://www.openstreetmap.org/copyright). Outline of Namibia: Natural Earth. Map pictures: OpenStreetMap. Map library: [Leaflet](https://leafletjs.com), BSD-2 licence. QR codes: [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) by Kazuhiko Arase, MIT licence.
+Road shapes: © OpenStreetMap contributors, [ODbL](https://www.openstreetmap.org/copyright). Outline of Namibia: Natural Earth. Map pictures: OpenStreetMap. Map library: [Leaflet](https://leafletjs.com), BSD-2 licence. QR codes: [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) by Kazuhiko Arase, MIT licence. Voice in the adverts: [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), Apache 2.0.

@@ -58,5 +58,7 @@ export const hero = () => {
   ${strip('s5', 330, 600, html`${board(160, 494, .95, 'Oshakati', '640')}${grass(330, 496, 1)}${stall(520, 494, .9)}${person(500, 492, .85, { top: '#f2c230', dress: 1 })}${person(640, 495, .9, { top: '#d0342c', low: '#24406f', wave: 1, bag: '#1f6fe5' })}${grass(760, 495, .9)}${warning(940, 494, .95)}${grass(1040, 496, 1.100)}${grass(1200, 495, .8)}${person(1370, 494, .85, { top: '#5fa4f2', dress: 1, wave: 1 })}${person(1412, 495, .6, { top: '#e8862a', low: '#39414f', wave: 1 })}${grass(1520, 496, 1)}${board(1700, 494, .95, 'Rundu', '245')}${grass(1880, 495, 1)}<path fill="#fff" opacity=".85" d="${many(20, (i) => `M${i * 100} 540h56v5h-56z`).join('')}"/>`, html`<path fill="#c08a3f" d="M0 488H4000V500H0Z"/><path fill="#4a5162" d="M0 496H4000V600H0Z"/><path fill="#f6e7c8" d="M0 500H4000V503.500H0Z"/>`)}
   ${buses()}</div><button type="button" class="still" data-do="still" aria-pressed="false">Stop the picture</button>`;
 };
+// The same drawings are used in the advert: see tools/advert.
+export const parts = { cloud, birds, spitzkoppe, tableHill, dune, camelthorn, quiver, palm, mound, windpump, oryx, springbok, ostrich, goat, hut, fence, person, stall, board, warning, grass, TRAILER, IVECO, QUANTUM };
 // Nothing moves while the picture is out of view, so it does not use the battery.
 export const watch = (el) => { if (el) new IntersectionObserver(([e]) => el.classList.toggle('away', !e.isIntersecting)).observe(el); };
