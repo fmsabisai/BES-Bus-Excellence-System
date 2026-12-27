@@ -8,6 +8,8 @@ BES helps owners of long-distance buses in Namibia to fill their buses, get paid
 
 **Online example: https://fmsabisai.github.io/BES-Bus-Excellence-System/** It runs only in your own browser. Do not enter real details.
 
+**Logo and brand guide:** [docs/brand](docs/brand).
+
 **Guides, consents and forms (PDF):** the [documents page](https://fmsabisai.github.io/BES-Bus-Excellence-System/forms.html) has them all to read, download or send on WhatsApp.
 
 | Guides and rules | Consents to sign (drafts) | Application forms |

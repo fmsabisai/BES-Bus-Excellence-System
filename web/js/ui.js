@@ -4,6 +4,9 @@ import { N$ } from '../core/bes.js';
 import * as api from './api.js';
 import { html, part } from './html.js';
 import { icon } from './art.js';
+// The logo. on = the background it stands on: light, dark or black (one colour, for receipts)
+export const logo = (on) => html`<img class="logo on-${on}" src="./brand/short-${on === 'black' ? 'black' : `for-${on}-backgrounds`}.svg" width="95" height="41" alt="BES">`;
+export const bigLogo = html`<img class="biglogo" src="./brand/logo-for-dark-backgrounds.svg" width="890" height="408" alt="BES, Bus Excellence System">`;
 export { N$, TOWNS, routeOf, html };
 
 export const $ = (q, el = document) => el.querySelector(q);
@@ -26,10 +29,10 @@ export const STATUS = { open: 'Filling up', full: 'Full, not yet called', boardi
 
 // ---------- page frame ----------
 export function frame(nav, active) {
-  put('header', html`<div class="wrap"><a class="site" href="./index.html">${icon('bus')}<b>BES</b><i>Bus Excellence System</i></a><nav>${nav.map(([h, l]) => html`<a href="${h}" ${l === active && html`aria-current="page"`}>${l}</a>`)}</nav></div>`);
+  put('header', html`<div class="wrap"><a class="site" href="./index.html">${logo('light')}${logo('dark')}<i>Bus Excellence System</i></a><nav>${nav.map(([h, l]) => html`<a href="${h}" ${l === active && html`aria-current="page"`}>${l}</a>`)}</nav></div>`);
   const pub = nav === PUBLIC_NAV; document.body.classList.toggle('public', pub); let bar = $('.tabbar'); if (pub && !bar) { bar = document.createElement('nav'); bar.className = 'tabbar'; bar.setAttribute('aria-label', 'Menu'); document.body.append(bar); } // phones: the menu is at the bottom, near the thumb
   if (pub) put(bar, html`${[['home', 'Book'], ['ticket', 'My ticket'], ['help', 'Help'], ['bus', 'Owners'], ['papers', 'Documents']].map(([i, l], n) => html`<a href="${nav[n][0]}" ${nav[n][1] === active && html`aria-current="page"`}>${icon(i)}${l}</a>`)}`);
-  put('footer', html`<div class="wrap"><p><b>BES, Bus Excellence System</b></p><p>Emergency: MVA Fund 9682 &middot; Police 10111</p><p><a href="./forms.html">Guides, consents and forms</a> &nbsp; <a href="./forms.html#refund-rules">Refund rules</a> &nbsp; <a href="./forms.html#privacy">Privacy notice</a></p><p>Road shapes: &copy; OpenStreetMap contributors. Outline: Natural Earth.</p></div>`);
+  put('footer', html`<div class="wrap">${bigLogo}<p>Emergency: MVA Fund 9682 &middot; Police 10111</p><p><a href="./forms.html">Guides, consents and forms</a> &nbsp; <a href="./forms.html#refund-rules">Refund rules</a> &nbsp; <a href="./forms.html#privacy">Privacy notice</a></p><p>Road shapes: &copy; OpenStreetMap contributors. Outline: Natural Earth.</p></div>`);
 }
 export function demoBar(onChange) {
   if (!api.demo()) return; const el = document.createElement('div'); el.className = 'demo'; $('header').after(el);

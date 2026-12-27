@@ -1,7 +1,7 @@
 // Guides, consents and paper application forms, to read, print and send. Guides and consents are in guides.js.
 // The document lists on the forms come from core/registry.js, so paper and online ask for the same things.
 // The PDFs in web/guides, web/consents and web/forms are made from this page with tools/forms.cjs. Run it again after any change here or in PAPERS.
-import { html, put, $, frame, PUBLIC_NAV, actions, toast } from './ui.js';
+import { html, put, $, frame, PUBLIC_NAV, actions, toast, logo } from './ui.js';
 import { PAPERS, CODES, MIN_AGE } from '../core/registry.js';
 import { DOCS, VERSION, line, tick, sign } from './guides.js';
 const main = $('main'), H = {};
@@ -16,12 +16,12 @@ const FORMS = {
     body: () => html`<div class="pg">${line('Name of the bus owner')}${line("Owner's cellphone number")}${line('Full name of the driver', 1, 'as on the licence')}${line("Driver's cellphone number", 0, 'to sign in')}${line('Date of birth')}</div><p class="ptk"><b>Licence code</b> ${Object.keys(CODES).map(tick)}</p>`,
     say: () => html`<p>My information is true. BES may check it with the Roads Authority and the police. While I drive for BES, my name and cellphone number are shown to passengers with a ticket and their family, and the position of the bus is recorded.</p>${sign('the driver')}${sign('the bus owner')}` },
 };
-const sheet = (of) => { const f = FORMS[of]; return html`<section class="sheet ${of === 'owner' ? '' : 'roomy'}"><div class="ph"><div><b>BES</b><i>Bus Excellence System</i></div><div class="po">Form number (office)</div></div><h1>${f.title}</h1><p class="pi">${f.about} Write in capital letters.</p>${f.body()}
+const sheet = (of) => { const f = FORMS[of]; return html`<section class="sheet ${of === 'owner' ? '' : 'roomy'}"><div class="ph"><div>${logo('light')}<i>Bus Excellence System</i></div><div class="po">Form number (office)</div></div><h1>${f.title}</h1><p class="pi">${f.about} Write in capital letters.</p>${f.body()}
   <h3>Documents to bring, with the originals</h3><table><thead><tr><th></th><th>Document</th><th>Number</th><th>Date</th></tr></thead><tbody>${Object.entries(PAPERS[of]).filter(([k]) => k !== 'form').map(([, p]) => html`<tr><td class="bx"><i></i></td><td><b>${p.label}</b>${p.need === 'company' ? ' (companies)' : p.need ? '' : ' (if you have it)'}<br>${p.need ? p.hint : ''}${p.detail && html`<br>${p.detail}: ____________________________`}</td><td class="${p.number ? '' : 'no'}"></td><td class="${p.date ? '' : 'no'}">${p.date === 'issued' ? 'Issued' : p.date ? 'Valid until' : ''}</td></tr>`)}</tbody></table>
   <h3>Declaration</h3>${f.say()}<div class="of"><b>Office use</b> ${tick('originals seen')} ${tick('checked with NaTIS')} <span class="ln">Captured by</span><span class="ln">Date</span></div></section>`; };
 
 const ALL = { ...DOCS, ...FORMS };
-const paged = (d) => html`<section class="sheet doc"><div class="ph"><div><b>BES</b><i>Bus Excellence System</i></div><span>${d.group === 'consent' ? 'Draft for a lawyer to check' : ''}</span></div><h1>${d.title}</h1><p class="pi">${d.about}</p>${d.body()}</section>`;
+const paged = (d) => html`<section class="sheet doc"><div class="ph"><div>${logo('light')}<i>Bus Excellence System</i></div><span>${d.group === 'consent' ? 'Draft for a lawyer to check' : ''}</span></div><h1>${d.title}</h1><p class="pi">${d.about}</p>${d.body()}</section>`;
 const GROUPS = [['guide', 'Guides', 'Short instructions for everyone who uses BES.'], ['rule', 'Rules and privacy', 'What you can expect from us.'], ['consent', 'Consents to sign', 'Read, print, sign and give to the BES office.'], ['form', 'Application forms', 'Print a form, fill it in with a pen, sign it and bring it to the BES office with your documents. We type it into the same system as online applications.']];
 // Application forms fill one page to the edge. Guides and consents can be longer, so they get margins and page numbers.
 const PAGE = `@page{margin:11mm 15mm 14mm;@bottom-left{content:"BES, ${VERSION}";font:8pt Lato,Arial;color:#55627a}@bottom-right{content:"Page " counter(page) " of " counter(pages);font:8pt Lato,Arial;color:#55627a}}`;
