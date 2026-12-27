@@ -8,11 +8,13 @@
 const MIN = 60e3, OPEN = ['asking', 'suspected', 'minor', 'confirmed'], SEVERE = 40; // km/h lost in an instant: do not wait for the driver's answer
 export const REASONS = { breakdown: 'has a breakdown', tyre: 'has a flat tyre', road: 'is waiting because of the road', bump: 'had a small accident' };
 
-export function createSafety({ db, now, id, no, need, text, sms, log, cfg, clock, name, busName, first, bookingsOf, routeOf, trackUrl, ticketUrl }) {
+export function createSafety({ db, now, id, no, need, text, sms, told, drop, unsent, log, cfg, clock, name, busName, first, bookingsOf, routeOf, trackUrl, ticketUrl }) {
   const open = (n) => OPEN.includes(n.status), tripOf = (n) => n.tripId ? db.get('trips', n.tripId) : null, save = (n) => db.put('incidents', n);
   const aboard = (tr) => tr ? bookingsOf(tr).filter((b) => b.status === 'boarded') : [], who = (b) => first(b.seats[0].name), help = () => cfg().helpPhone;
   function near(tr, km = tr.km || 0) { const k = routeOf(tr.stops).stopKm, i = k.findIndex((x) => Math.abs(x - km) <= 15); if (i >= 0) return `near ${name(tr.stops[i])}`; const j = k.findIndex((x) => x > km); return j > 0 ? `between ${name(tr.stops[j - 1])} and ${name(tr.stops[j])}` : `near ${name(tr.stops.at(-1))}`; }
-  const place = (n) => n.near || 'on the road', family = (n, f) => { for (const b of aboard(tripOf(n))) if (b.family) sms(b.family, f(b), 'safety'); };
+  const place = (n) => n.near || 'on the road', keyOf = (n, b) => `${n.id}:${b.id}`, heard = (n, b) => told(keyOf(n, b));
+  const family = (n, f, { only = () => true, until } = {}) => { for (const b of aboard(tripOf(n))) if (b.family && only(b)) sms(b.family, f(b), 'safety', { key: keyOf(n, b), until }); }; // one key for each passenger: words that were overtaken never leave
+  const quiet = (n) => { for (const b of aboard(tripOf(n))) drop(keyOf(n, b)); };
   const WHAT = { impact: 'a strong jolt', rollover: 'that it may be lying over', sos: 'that the driver pressed the emergency button' };
 
   const staff = () => [...new Set([cfg().officePhone, cfg().backupPhone].filter(Boolean))];
@@ -32,8 +34,8 @@ export function createSafety({ db, now, id, no, need, text, sms, log, cfg, clock
     save(n); return e.ask && !(n.dv >= SEVERE) ? n : promote(n, n.dv >= SEVERE ? 'The jolt was very strong' : '');
   }
   function clear(n, actor, note = '') {
-    if (!open(n)) return n; const told = n.familyAt; Object.assign(n, { status: 'cleared', clearedAt: now(), clearedBy: actor.name || actor.role, note }); save(n); log(actor, 'Cleared safety alarm', { ref: n.id });
-    if (told) family(n, (b) => `BES: good news. We have checked on ${who(b)}'s bus. There was no accident. Thank you for waiting.`); return n;
+    if (!open(n)) return n; const was = n.familyAt; Object.assign(n, { status: 'cleared', clearedAt: now(), clearedBy: actor.name || actor.role, note }); save(n); log(actor, 'Cleared safety alarm', { ref: n.id });
+    quiet(n); if (was) family(n, (b) => `BES: good news. We have checked on ${who(b)}'s bus. There was no accident. Thank you for waiting.`, { only: (b) => heard(n, b) }); return n; // a family that never heard of it stays in peace
   }
   function reply(n, how, actor) { // what the driver pressed: ok, problem, help, or none when the time ran out
     if (!['ok', 'problem', 'help', 'none'].includes(how)) no('Unknown answer.'); if (!open(n)) return n; if (how !== 'none') { n.reply = how; n.replyAt = now(); save(n); }
@@ -47,8 +49,8 @@ export function createSafety({ db, now, id, no, need, text, sms, log, cfg, clock
 
   // ---------- the family ----------
   function calm(n) { // nobody could reach the driver for a while. True, quiet, and with a time for the next message
-    const again = !!n.familyAt; n.familyAt ??= now(); n.tells = (n.tells || 0) + 1; n.nextAt = now() + 30 * MIN; save(n);
-    family(n, (b) => again ? `BES: we are still checking on ${who(b)}'s bus ${place(n)} and have no news yet. We write again by ${clock(n.nextAt)}. You can call us: ${help()}.` : `BES: ${who(b)}'s bus has stopped ${place(n)}. A sensor asked us to check on it, and we have not reached the driver yet. Such signals are often false. We write again by ${clock(n.nextAt)}. Questions: ${help()}. ${trackUrl(b)}`);
+    n.familyAt ??= now(); n.tells = (n.tells || 0) + 1; n.nextAt = now() + 30 * MIN; save(n);
+    family(n, (b) => heard(n, b) ? `BES: we are still checking on ${who(b)}'s bus ${place(n)} and have no news yet. We write again by ${clock(n.nextAt)}. You can call us: ${help()}.` : `BES: ${who(b)}'s bus has stopped ${place(n)}. A sensor asked us to check on it, and we have not reached the driver yet. Such signals are often false. We write again by ${clock(n.nextAt)}. Questions: ${help()}. ${trackUrl(b)}`, { only: (b) => person(n, b).state !== 'safe', until: n.nextAt });
   }
   const person = (n, b) => n.people?.[b.id] || {}, setPerson = (n, b, x) => { n.people = { ...n.people, [b.id]: { ...person(n, b), ...x } }; save(n); };
   const latest = (tr) => db.list('incidents', (x) => x.tripId === tr.id && ['suspected', 'minor', 'confirmed'].includes(x.status)).sort((x, y) => y.t - x.t)[0];
@@ -73,19 +75,20 @@ export function createSafety({ db, now, id, no, need, text, sms, log, cfg, clock
       family(n, (b) => `BES: ${who(b)} is safe. The bus ${REASONS[reason]} ${place(n)} and will be late. We have checked that nobody is hurt. See the bus: ${trackUrl(b)}`); return n; }],
     alarmConfirm: [OFFICE, ({ id: i, source }, a) => { // no message to families here: the office phones them
       const n = need('incidents', i, 'Alarm'); if (!open(n) || n.status === 'confirmed') no('This alarm was already decided.'); source = text(source, 'who confirmed the accident', 120);
-      Object.assign(n, { status: 'confirmed', source, decidedAt: now(), decidedBy: a.name }); save(n); log(a, 'Confirmed accident', { ref: n.id, reason: source });
+      quiet(n); Object.assign(n, { status: 'confirmed', source, decidedAt: now(), decidedBy: a.name }); save(n); log(a, 'Confirmed accident', { ref: n.id, reason: source });
       for (const b of aboard(tripOf(n))) if (b.phone && b.family) sms(b.phone, `BES: if you are safe, open your ticket and press "I am safe". We then tell your family: ${ticketUrl(b)}`, 'alarm'); return n; }],
     alarmPerson: [OFFICE, ({ id: i, bookingId, state, call }, a) => {
       const n = need('incidents', i, 'Alarm'), b = need('bookings', bookingId, 'Passenger'); if (n.status !== 'confirmed') no('Confirm the accident first.'); if (b.tripId !== n.tripId) no('This passenger was not on this bus.'); const p = person(n, b);
-      if (state !== undefined) { if (!['unknown', 'safe', 'care'].includes(state)) no('Choose the state.'); setPerson(n, b, { state, said: a.name, t: now() }); log(a, 'Passenger: ' + state, { ref: b.code }); if (state === 'safe' && p.state !== 'safe' && b.family) sms(b.family, safeText(b, `The bus had an accident ${place(n)}. We have checked, and will help with the rest of the trip. Questions: ${help()}`), 'safety'); }
-      if (call !== undefined) { if (!['reached', 'noanswer'].includes(call)) no('Choose the result of the call.'); setPerson(n, b, { call, callAt: now(), callBy: a.name }); log(a, 'Phoned family: ' + call, { ref: b.code }); if (call === 'noanswer' && b.family && !(now() - (p.askAt || 0) < 10 * MIN)) { setPerson(n, b, { askAt: now() }); sms(b.family, `BES: we tried to phone you about ${who(b)}'s trip. Please call ${help()}. A person is ready to speak to you, and we will try again.`, 'safety'); } }
+      if (state !== undefined) { if (!['unknown', 'safe', 'care'].includes(state)) no('Choose the state.'); setPerson(n, b, { state, said: a.name, t: now() }); log(a, 'Passenger: ' + state, { ref: b.code }); if (state === 'safe' && p.state !== 'safe' && b.family) sms(b.family, safeText(b, `The bus had an accident ${place(n)}. We have checked, and will help with the rest of the trip. Questions: ${help()}`), 'safety', { key: keyOf(n, b) }); }
+      if (call !== undefined) { if (!['reached', 'noanswer'].includes(call)) no('Choose the result of the call.'); setPerson(n, b, { call, callAt: now(), callBy: a.name }); log(a, 'Phoned family: ' + call, { ref: b.code }); if (call === 'noanswer' && b.family && !(now() - (p.askAt || 0) < 10 * MIN)) { setPerson(n, b, { askAt: now() }); sms(b.family, `BES: we tried to phone you about ${who(b)}'s trip. Please call ${help()}. A person is ready to speak to you, and we will try again.`, 'safety', { key: keyOf(n, b) }); } }
       return n; }],
     alarmClose: [OFFICE, ({ id: i }, a) => { const n = need('incidents', i, 'Alarm'); if (!['minor', 'confirmed'].includes(n.status)) no('Decide first what happened.'); const left = n.status === 'confirmed' ? aboard(tripOf(n)).filter((b) => b.family && person(n, b).state !== 'safe' && person(n, b).call !== 'reached').length : 0; if (left) no(`${left} famil${left > 1 ? 'ies have' : 'y has'} not been reached yet.`); n.status = 'closed'; n.closedAt = now(); save(n); log(a, 'Closed safety alarm', { ref: n.id }); return n; }],
   };
   function imSafe(b, tr) { // the best message a family can get comes from the passenger
     const n = b.status === 'boarded' && latest(tr); if (!n) no('There is no safety check on your bus now.'); const p = person(n, b); if (p.state === 'safe') return; if (p.state === 'care') return setPerson(n, b, { pressed: now() }); // the office knows more: a person phones
     setPerson(n, b, { state: 'safe', said: 'passenger', t: now() });
-    if (b.family && (n.familyAt || n.status === 'confirmed')) sms(b.family, safeText(b, `This was pressed on the ticket at ${clock(now())}.`), 'safety');
+    if (!b.family) return; if (n.status === 'suspected') drop(keyOf(n, b)); // still waiting to hear that we are checking: not needed any more
+    if (n.status === 'confirmed' || n.familyAt && heard(n, b)) sms(b.family, safeText(b, `This was pressed on the ticket at ${clock(now())}.`), 'safety', { key: keyOf(n, b) });
   }
   function tick() {
     const c = cfg();
@@ -96,7 +99,7 @@ export function createSafety({ db, now, id, no, need, text, sms, log, cfg, clock
     }
   }
   function view(n, a) { // for the driver, owner and office pages
-    const bus = db.get('buses', n.busId), c = cfg(), tr = tripOf(n), v = { ...n, brand: bus.brand || '', reg: bus.reg, driver: bus.driver, driverPhone: bus.driverPhone, phone: tr?.phone || null, familyIn: n.status === 'suspected' && !n.familyAt && !n.moving && c.calmMinutes ? Math.max(0, n.alertAt + (c.calmMinutes + (n.wait || 0)) * MIN - now()) : null }; delete v.people;
+    const bus = db.get('buses', n.busId), c = cfg(), tr = tripOf(n), v = { ...n, brand: bus.brand || '', reg: bus.reg, driver: bus.driver, driverPhone: bus.driverPhone, phone: tr?.phone || null, familyIn: n.status === 'suspected' && !n.familyAt && !n.moving && c.calmMinutes ? Math.max(0, n.alertAt + (c.calmMinutes + (n.wait || 0)) * MIN - now()) : null, unsent: aboard(tr).filter((b) => unsent(keyOf(n, b)).length).length }; delete v.people;
     if (a?.role === 'admin') v.riders = aboard(tr).map((b) => ({ id: b.id, names: b.seats.map((s) => s.name), seats: b.seats.map((s) => s.seat), phone: b.phone, family: b.family, state: 'unknown', ...person(n, b) })); return v;
   }
   return { actions, raise, reply, moved, tick, view, clear, open, forFamily, forPassenger, imSafe, ask: (tr) => { const n = db.list('incidents', (x) => x.tripId === tr.id && ['asking', 'suspected'].includes(x.status) && !x.reply)[0]; return n ? { id: n.id, ref: n.ref || '', kind: n.kind, t: n.t } : null; } };
