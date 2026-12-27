@@ -13,7 +13,7 @@
 #include "display.h"
 
 LGFX lcd; HardwareSerial& printer = Serial1; constexpr int PRINT_TX = 17, PRINT_RX = 18;
-constexpr uint32_t SUN = 0xF0B323, RED = 0xDA291C, INK = 0x333436, PALE = 0xFFF6DC, WHITE = 0xFFFFFF, GONE = 0xD3D3D3, SOFT = 0xF4F4F4;
+constexpr uint32_t SUN = 0xBFDBF7, RED = 0x0B46B8, INK = 0x0F1F3A, PALE = 0xEAF3FD, WHITE = 0xFFFFFF, GONE = 0xD3D3D3, SOFT = 0xF4F4F4;
 const lgfx::IFont *BIG = &fonts::FreeSansBold24pt7b, *MID = &fonts::FreeSansBold18pt7b, *BODY = &fonts::FreeSansBold12pt7b, *SMALL = &fonts::FreeSans12pt7b;
 
 struct Town { const char *id, *name; };

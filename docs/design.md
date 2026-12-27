@@ -90,7 +90,7 @@ PINs are stored with scrypt, sign-in is limited to 6 tries for each number in 15
 
 ## Look
 
-Sun yellow `#F0B323` and grey `#6D6F71` carry the design and red `#DA291C` is the accent. Century Gothic (Arial where it is missing), with Palatino Linotype Italic for sub-headings. No university name or logo is used.
+Navy `#071C40` and blue `#0B46B8` on white, with light blue `#EAF3FD` for quiet areas. Red `#C3142D` is used only for danger. The font is Lato, kept in `web/fonts` (SIL Open Font License), so it also works at a kiosk and no other company sees who visits. The bus drawings, icons and road scene are our own, in `web/js/art.js`. No university name or logo is used.
 
 ## Good next steps
 

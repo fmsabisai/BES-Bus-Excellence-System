@@ -46,8 +46,8 @@ export function liveMap({ onPick } = {}) {
 
   function drawRoad(t) {
     const key = t ? t.id + t.stops.join() + opt.mark : ''; if (key === roadKey) return; roadKey = key; [road, done, stops].forEach((x) => x?.remove()); road = done = stops = null; if (!t) return;
-    const r = routeOf(t.stops); road = L.polyline(r.line.map(ll), { color: '#333436', weight: 6, opacity: .75, interactive: false }).addTo(M); done = L.polyline([], { color: '#da291c', weight: 6, interactive: false }).addTo(M);
-    stops = L.layerGroup(t.stops.map((s, i) => L.circleMarker([TOWNS[s].lat, TOWNS[s].lng], { radius: s === opt.mark ? 9 : 6, color: s === opt.mark ? '#da291c' : '#333436', weight: 3, fillColor: '#fff', fillOpacity: 1 }).bindTooltip(town(s), { permanent: !i || i === t.stops.length - 1 || s === opt.mark, direction: s === opt.mark ? 'right' : 'left', offset: [s === opt.mark ? 10 : -10, 0] }))).addTo(M);
+    const r = routeOf(t.stops); road = L.polyline(r.line.map(ll), { color: '#0f1f3a', weight: 6, opacity: .75, interactive: false }).addTo(M); done = L.polyline([], { color: '#1f6fe5', weight: 6, interactive: false }).addTo(M);
+    stops = L.layerGroup(t.stops.map((s, i) => L.circleMarker([TOWNS[s].lat, TOWNS[s].lng], { radius: s === opt.mark ? 9 : 6, color: s === opt.mark ? '#1f6fe5' : '#0f1f3a', weight: 3, fillColor: '#fff', fillOpacity: 1 }).bindTooltip(town(s), { permanent: !i || i === t.stops.length - 1 || s === opt.mark, direction: s === opt.mark ? 'right' : 'left', offset: [s === opt.mark ? 10 : -10, 0] }))).addTo(M);
   }
 
   async function start() {

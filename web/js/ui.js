@@ -2,12 +2,10 @@
 import { TOWNS, ROADS, OUTLINE, routeOf, pointAt } from '../core/route.js';
 import { N$ } from '../core/bes.js';
 import * as api from './api.js';
-export { N$, TOWNS, routeOf };
+import { html, part } from './html.js';
+import { icon } from './art.js';
+export { N$, TOWNS, routeOf, html };
 
-class Raw { constructor(s) { this.s = s; } toString() { return this.s; } }
-const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const part = (v) => v instanceof Raw ? v.s : Array.isArray(v) ? v.map(part).join('') : v === null || v === undefined || v === false ? '' : esc(v);
-export const html = (s, ...v) => new Raw(s.reduce((o, x, i) => o + x + (i < v.length ? part(v[i]) : ''), '')); // every value is escaped
 export const $ = (q, el = document) => el.querySelector(q);
 export const put = (el, h) => { el = typeof el === 'string' ? $(el) : el; const n = part(h); if (el && el._h !== n) { el.innerHTML = n; el._h = n; } };
 export const town = (id) => TOWNS[id]?.name || id;
@@ -28,7 +26,9 @@ export const STATUS = { open: 'Filling up', full: 'Full, not yet called', boardi
 
 // ---------- page frame ----------
 export function frame(nav, active) {
-  put('header', html`<div class="wrap"><a class="site" href="./index.html"><b>BES</b><i>Bus Excellence System</i></a><nav>${nav.map(([h, l]) => html`<a href="${h}" ${l === active && html`aria-current="page"`}>${l}</a>`)}</nav></div>`);
+  put('header', html`<div class="wrap"><a class="site" href="./index.html">${icon('bus')}<b>BES</b><i>Bus Excellence System</i></a><nav>${nav.map(([h, l]) => html`<a href="${h}" ${l === active && html`aria-current="page"`}>${l}</a>`)}</nav></div>`);
+  const pub = nav === PUBLIC_NAV; document.body.classList.toggle('public', pub); let bar = $('.tabbar'); if (pub && !bar) { bar = document.createElement('nav'); bar.className = 'tabbar'; bar.setAttribute('aria-label', 'Menu'); document.body.append(bar); } // phones: the menu is at the bottom, near the thumb
+  if (pub) put(bar, html`${[['home', 'Book'], ['ticket', 'My ticket'], ['help', 'Help'], ['bus', 'Owners'], ['papers', 'Documents']].map(([i, l], n) => html`<a href="${nav[n][0]}" ${nav[n][1] === active && html`aria-current="page"`}>${icon(i)}${l}</a>`)}`);
   put('footer', html`<div class="wrap"><p><b>BES, Bus Excellence System</b></p><p>Emergency: MVA Fund 9682 &middot; Police 10111</p><p><a href="./forms.html">Guides, consents and forms</a> &nbsp; <a href="./forms.html#refund-rules">Refund rules</a> &nbsp; <a href="./forms.html#privacy">Privacy notice</a></p><p>Road shapes: &copy; OpenStreetMap contributors. Outline: Natural Earth.</p></div>`);
 }
 export function demoBar(onChange) {
@@ -61,13 +61,13 @@ export function poll(f, ms = 6000) { let busy = false; const go = async () => { 
 const X = (lng) => (lng - 11.6) * 92.7, Y = (lat) => (-16.8 - lat) * 100, xy = ([a, b]) => `${X(a).toFixed(1)} ${Y(b).toFixed(1)}`, pathD = (l) => 'M' + l.map(xy).join('L');
 const LAND = pathD(OUTLINE) + 'Z', thin = (l) => { const o = [l[0]]; for (const p of l.slice(1, -1)) if (Math.hypot(p[0] - o.at(-1)[0], p[1] - o.at(-1)[1]) > .03) o.push(p); return [...o, l.at(-1)]; }, ALLROADS = Object.values(ROADS).map((r) => pathD(thin(r.line))).join('');
 const SIDE = { ongwediva: [-1, 1], oshakati: [-1, -1], ondangwa: [1, 1], walvisbay: [-1, 1], swakopmund: [-1, -1], tsumeb: [1, -1], windhoek: [1, 0], otjiwarongo: [-1, 0], usakos: [-1, 1], karibib: [1, 1], outapi: [-1, 0], outjo: [-1, 0], opuwo: [-1, 1], grootfontein: [1, 1], eenhana: [1, 0], oshikango: [1, -1], ruacana: [-1, -1], divundu: [0, 1.4], kongola: [0, -1.4], katima: [-1, 1.8], rundu: [0, -1.4], omuthiya: [1, 0], luderitz: [1, -1.2], otavi: [-1, 1], okahandja: [1, 0] };
-export const busIcon = (k, hot) => html`<g transform="scale(${k})"><ellipse cx="3" cy="25" rx="24" ry="6" fill="#000" opacity=".18"/><path d="M-24 -20q0-8 8-8h32q8 0 8 8V18h-48z" fill="${hot ? '#8f130a' : '#da291c'}"/><path d="M-19 -19q0-4 4-4h30q4 0 4 4V0h-38z" fill="#fff"/><path d="M-19 0h38v-5h-38z" fill="#f0b323"/><path d="M-24 10h48v8h-48z" fill="#a81b10"/><circle cx="-14" cy="19" r="6" fill="#333436"/><circle cx="14" cy="19" r="6" fill="#333436"/><circle cx="-15" cy="7" r="3" fill="#ffe9b0"/><circle cx="15" cy="7" r="3" fill="#ffe9b0"/></g>`;
+export const busIcon = (k, hot) => html`<g transform="scale(${k})"><ellipse cx="3" cy="25" rx="24" ry="6" fill="#000" opacity=".18"/><path d="M-24 -20q0-8 8-8h32q8 0 8 8V18h-48z" fill="${hot ? '#c3142d' : '#0b46b8'}"/><path d="M-19 -19q0-4 4-4h30q4 0 4 4V0h-38z" fill="#fff"/><path d="M-19 0h38v-5h-38z" fill="#5fa4f2"/><path d="M-24 10h48v8h-48z" fill="#082f80"/><circle cx="-14" cy="19" r="6" fill="#0f1f3a"/><circle cx="14" cy="19" r="6" fill="#0f1f3a"/><circle cx="-15" cy="7" r="3" fill="#ffe9b0"/><circle cx="15" cy="7" r="3" fill="#ffe9b0"/></g>`;
 export function map({ trips = [], route: stops, names, mark, here, label = 'Map of Namibia with buses' }) {
   let box = [-20, -20, 1300, 1250], k = 1; const big = names || ['windhoek', 'oshakati', 'rundu', 'katima', 'walvisbay', 'keetmanshoop', 'otjiwarongo', 'tsumeb', 'gobabis', 'mariental', 'luderitz'];
   const r = stops && routeOf(stops);
   if (r) { const xs = r.line.map((p) => X(p[0])), ys = r.line.map((p) => Y(p[1])), x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0, h = Math.max(...ys) - y0, side = Math.max(w, h, 160) * 1.45; box = [x0 + w / 2 - side / 2, y0 + h / 2 - side / 2, side, side]; k = side / 1250; }
-  const dot = (id) => { const t = TOWNS[id], [sx, sy] = SIDE[id] || [1, 0]; return html`<circle cx="${X(t.lng)}" cy="${Y(t.lat)}" r="${(id === 'windhoek' ? 9 : 7) * k}" fill="#fff" stroke="#333436" stroke-width="${3.5 * k}"/><text x="${X(t.lng) + sx * 16 * k}" y="${Y(t.lat) + 9 * k + sy * 24 * k}" text-anchor="${sx > 0 ? 'start' : sx < 0 ? 'end' : 'middle'}">${t.name}</text>`; };
-  return html`<svg class="map" style="--k:${k}" viewBox="${box.join(' ')}" role="img" aria-label="${label}"><g transform="translate(${12 * k} ${16 * k})"><path d="${LAND}" class="shade"/></g><path d="${LAND}" class="land"/><path d="${ALLROADS}" class="roads" stroke-width="${4 * k}"/>${r && html`<path d="${pathD(thin(r.line))}" class="way" stroke-width="${10 * k}"/>`}${(r ? stops : big).map(dot)}${mark && html`<circle cx="${X(TOWNS[mark].lng)}" cy="${Y(TOWNS[mark].lat)}" r="${15 * k}" fill="none" stroke="#da291c" stroke-width="${5 * k}"/>`}${trips.filter((t) => t.status === 'departed').map((t) => { const p = t.last ? [t.last.lng, t.last.lat] : pointAt(routeOf(t.stops), t.km); return html`<g transform="translate(${X(p[0]).toFixed(1)} ${(Y(p[1]) - 14 * k).toFixed(1)})" ${!r && html`data-do="openBus" data-id="${t.id}" style="cursor:pointer"`}>${busIcon(k * 1.05, here === 'alarm')}<title>${busLine(t.bus)}, ${town(t.stops[0])} to ${town(t.stops.at(-1))}</title></g>`; })}</svg>`;
+  const dot = (id) => { const t = TOWNS[id], [sx, sy] = SIDE[id] || [1, 0]; return html`<circle cx="${X(t.lng)}" cy="${Y(t.lat)}" r="${(id === 'windhoek' ? 9 : 7) * k}" fill="#fff" stroke="#0f1f3a" stroke-width="${3.5 * k}"/><text x="${X(t.lng) + sx * 16 * k}" y="${Y(t.lat) + 9 * k + sy * 24 * k}" text-anchor="${sx > 0 ? 'start' : sx < 0 ? 'end' : 'middle'}">${t.name}</text>`; };
+  return html`<svg class="map" style="--k:${k}" viewBox="${box.join(' ')}" role="img" aria-label="${label}"><g transform="translate(${12 * k} ${16 * k})"><path d="${LAND}" class="shade"/></g><path d="${LAND}" class="land"/><path d="${ALLROADS}" class="roads" stroke-width="${4 * k}"/>${r && html`<path d="${pathD(thin(r.line))}" class="way" stroke-width="${10 * k}"/>`}${(r ? stops : big).map(dot)}${mark && html`<circle cx="${X(TOWNS[mark].lng)}" cy="${Y(TOWNS[mark].lat)}" r="${15 * k}" fill="none" stroke="#1f6fe5" stroke-width="${5 * k}"/>`}${trips.filter((t) => t.status === 'departed').map((t) => { const p = t.last ? [t.last.lng, t.last.lat] : pointAt(routeOf(t.stops), t.km); return html`<g transform="translate(${X(p[0]).toFixed(1)} ${(Y(p[1]) - 14 * k).toFixed(1)})" ${!r && html`data-do="openBus" data-id="${t.id}" style="cursor:pointer"`}>${busIcon(k * 1.05, here === 'alarm')}<title>${busLine(t.bus)}, ${town(t.stops[0])} to ${town(t.stops.at(-1))}</title></g>`; })}</svg>`;
 }
 
 // ---------- where is the bus, in words ----------
