@@ -90,7 +90,7 @@ PINs are stored with scrypt, sign-in is limited to 6 tries for each number in 15
 
 ## Look
 
-Navy `#071C40` and blue `#0B46B8` on white, with light blue `#EAF3FD` for quiet areas. Red `#C3142D` is used only for danger. The font is Lato, kept in `web/fonts` (SIL Open Font License), so it also works at a kiosk and no other company sees who visits. The bus drawings and icons are our own, in `web/js/art.js`. The moving picture on the first page is in `web/js/hero.js`: warm Namibian colours are used only there. It stops with a button, when it is out of view, and for people whose phone asks for less movement. No university name or logo is used.
+Navy `#071C40` and blue `#0B46B8` on white, with light blue `#EAF3FD` for quiet areas. Red `#C3142D` is used only for danger. Headings use Tilt Neon and text uses Kulim Park, both kept in `web/fonts` (SIL Open Font License), so it also works at a kiosk and no other company sees who visits. The bus drawings and icons are our own, in `web/js/art.js`. The moving picture on the first page is in `web/js/hero.js`: warm Namibian colours are used only there. It stops with a button, when it is out of view, and for people whose phone asks for less movement. No university name or logo is used.
 
 The logo is The Dune. The rules for it are in [brand/BES-brand-guide.pdf](brand/BES-brand-guide.pdf), and the files for printers and social media are next to it, as PNG and SVG. The website uses the copies in `web/brand`.
 
