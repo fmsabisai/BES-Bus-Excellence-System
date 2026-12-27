@@ -2,7 +2,8 @@
 import { TOWNS, ROADS, OUTLINE, routeOf, pointAt } from '../core/route.js';
 import { N$ } from '../core/bes.js';
 import * as api from './api.js';
-import { html, part } from './html.js';
+import { html, part, raw } from './html.js';
+import { dress, svg } from './links.js';
 import { icon } from './art.js';
 import { emailBlock } from './signin.js';
 // The logo. on = the background it stands on: light, dark or black (one colour, for receipts)
@@ -10,8 +11,9 @@ export const logo = (on) => html`<img class="logo on-${on}" src="./brand/short-$
 export const bigLogo = html`<img class="biglogo" src="./brand/logo-for-dark-backgrounds.svg" width="890" height="408" alt="BES, Bus Excellence System">`;
 export { N$, TOWNS, routeOf, html };
 
+const li = (n) => raw(svg(n)); // an icon from Lucide
 export const $ = (q, el = document) => el.querySelector(q);
-export const put = (el, h) => { el = typeof el === 'string' ? $(el) : el; const n = part(h); if (el && el._h !== n) { el.innerHTML = n; el._h = n; } };
+export const put = (el, h) => { el = typeof el === 'string' ? $(el) : el; const n = part(h); if (el && el._h !== n) { el.innerHTML = n; el._h = n; dress(el); } };
 export const town = (id) => TOWNS[id]?.name || id;
 
 const TZ = { timeZone: 'Africa/Windhoek' }, day = (t) => new Date(t).toLocaleDateString('en-CA', TZ);
@@ -33,7 +35,10 @@ export function frame(nav, active) {
   put('header', html`<div class="wrap"><a class="site" href="./index.html">${logo('light')}${logo('dark')}<i>Bus Excellence System</i></a><nav>${nav.map(([h, l]) => html`<a href="${h}" ${l === active && html`aria-current="page"`}>${l}</a>`)}</nav></div>`);
   const pub = nav === PUBLIC_NAV; document.body.classList.toggle('public', pub); let bar = $('.tabbar'); if (pub && !bar) { bar = document.createElement('nav'); bar.className = 'tabbar'; bar.setAttribute('aria-label', 'Menu'); document.body.append(bar); } // phones: the menu is at the bottom, near the thumb
   if (pub) put(bar, html`${[['home', 'Book', 0], ['parcel', 'Parcels', 1], ['ticket', 'My ticket', 2], ['user', 'Account', 3], ['help', 'Help', 4]].map(([i, l, n]) => html`<a href="${nav[n][0]}" ${nav[n][1] === active && html`aria-current="page"`}>${icon(i)}${l}</a>`)}`);
-  put('footer', html`<div class="wrap">${bigLogo}<p>Emergency: MVA Fund 9682 &middot; Police 10111</p><p><a href="./owner.html">Bus owners and drivers</a> &nbsp; <a href="./app.html">Driver app</a> &nbsp; <a href="./forms.html">Guides, consents and forms</a> &nbsp; <a href="./forms.html#refund-rules">Refund rules</a> &nbsp; <a href="./forms.html#privacy">Privacy notice</a></p><p>Road shapes: &copy; OpenStreetMap contributors. Outline: Natural Earth.</p></div>`);
+  const go = (h, i, t, say) => html`<a class="tile" href="${h}"><span class="ti">${li(i)}</span><span><b>${t}</b><small>${say}</small></span>${li('arrow-right')}</a>`;
+  put('footer', html`<div class="wrap"><div class="ft"><div>${bigLogo}<div class="sosrow"><a class="call" href="tel:9682">${li('phone')}<span><small>MVA Fund</small><b>9682</b></span></a><a class="call" href="tel:10111">${li('siren')}<span><small>Police</small><b>10111</b></span></a></div></div>
+    <nav class="tiles" aria-label="More pages">${go('./owner.html', 'bus', 'Bus owners', 'Owners and drivers sign in here')}${go('./app.html', 'smartphone', 'Driver app', 'For Android phones')}${go('./forms.html', 'files', 'Documents', 'Guides, consents and forms')}${go('./forms.html#refund-rules', 'hand-coins', 'Refund rules', 'When you get money back')}${go('./forms.html#privacy', 'shield-check', 'Privacy notice', 'What we do with your details')}${go('./index.html#/help', 'circle-help', 'How it works', 'Questions and answers')}</nav></div>
+    <p class="fine">Road shapes: &copy; OpenStreetMap contributors. Outline: Natural Earth. Icons: Lucide.</p></div>`);
 }
 export function demoBar(onChange) {
   if (!api.demo()) return; const el = document.createElement('div'); el.className = 'demo'; $('header').after(el);

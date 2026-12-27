@@ -1,4 +1,4 @@
-// Drawings: icons, the coach and the minibus. All our own, as SVG, so they are sharp and small.
+// Drawings: icons, the coach and the minibus. All our own, as SVG, so they are sharp and small. Link and button icons are in icons.js.
 import { html } from './html.js';
 
 const I = {
