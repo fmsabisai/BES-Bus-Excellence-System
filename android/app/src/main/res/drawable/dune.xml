@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Dune, from web/icon.svg, a little smaller so that a round icon does not cut it. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="560" android:viewportHeight="560">
+    <path android:fillColor="#8EC5F2" android:pathData="M0,0H560V560H0Z" />
+    <group android:translateX="280" android:translateY="280">
+        <path android:fillColor="#FFFFFF" android:pathData="M-122,-74a44,44 0 1,0 88,0a44,44 0 1,0 -88,0" />
+        <path android:fillColor="#4F94E3" android:pathData="M-300,-6C-240,-6 -120,-34 -78,-34C-20,-34 60,20 300,-48V300H-300Z" />
+        <path android:fillColor="#0B46B8" android:pathData="M22,-104C6,-78 -44,-60 -40,-26C-36,8 70,12 74,58C78,102 -60,104 -120,300L-300,300V76C-150,44 -60,-10 22,-104Z" />
+        <path android:fillColor="#071C40" android:pathData="M22,-104C14,-74 -22,-54 -18,-26C-14,6 110,2 118,56C128,118 -10,118 -70,300L300,300V64C150,20 80,-30 22,-104Z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M22,-104C6,-78 -44,-60 -40,-26C-36,8 70,12 74,58C78,102 -60,104 -120,300L-70,300C-10,118 128,118 118,56C110,2 -14,6 -18,-26C-22,-54 14,-74 22,-104Z" />
+    </group>
+</vector>

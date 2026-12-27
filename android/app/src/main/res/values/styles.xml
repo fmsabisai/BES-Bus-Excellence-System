@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="navy">#071C40</color>
+    <style name="Bes" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">@font/kulim_regular</item>
+        <item name="android:colorAccent">#0B46B8</item>
+        <item name="android:colorPrimary">#0B46B8</item>
+        <item name="android:windowBackground">@android:color/white</item>
+        <item name="android:statusBarColor">@color/navy</item>
+        <item name="android:navigationBarColor">@color/navy</item>
+    </style>
+</resources>

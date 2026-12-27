@@ -97,7 +97,7 @@ export function createApp({ db, run = async (f) => f(), docs, site, demo = false
   async function sendSms() { // sms.url gets {"to","text"} as JSON; adapt here to your provider
     if (!sms.url || smsBusy) return; smsBusy = true;
     try {
-      const list = db.list('messages', (x) => x.status === 'queued' && (x.tries || 0) < 5).sort((a, b) => (b.kind === 'alarm') - (a.kind === 'alarm') || a.t - b.t).slice(0, 25); if (!list.length) return;
+      const list = db.list('messages', (x) => x.status === 'queued' && (x.tries || 0) < 5).sort((a, b) => ['alarm', 'safety'].includes(b.kind) - ['alarm', 'safety'].includes(a.kind) || a.t - b.t).slice(0, 25); if (!list.length) return;
       const ok = await Promise.all(list.map((m) => fetch(sms.url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(sms.auth ? { Authorization: sms.auth } : {}) }, body: JSON.stringify({ to: m.phone, text: m.body }), signal: AbortSignal.timeout(15e3) }).then((r) => r.ok, () => false)));
       await run(() => db.tx(() => list.forEach((m, i) => db.put('messages', { ...m, status: ok[i] ? 'sent' : (m.tries || 0) >= 4 ? 'failed' : 'queued', tries: (m.tries || 0) + 1 }))));
     } finally { smsBusy = false; }

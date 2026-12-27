@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only the test version may talk to a server on your own computer without encryption. -->
+<network-security-config><base-config cleartextTrafficPermitted="true" /></network-security-config>

@@ -6,6 +6,7 @@ import { TOWNS, pathBetween, routeOf, place, planMinutes, guideFare, SPEED, STOP
 import { createRegistry } from './registry.js';
 import { createPoints, POINTS } from './points.js';
 import { createParcels } from './parcels.js';
+import { createSafety } from './safety.js';
 
 export class BesError extends Error { constructor(m, status = 400) { super(m); this.status = status; } }
 const no = (m, s) => { throw new BesError(m, s); };
@@ -34,7 +35,9 @@ export const DEFAULTS = {
   problemHours: 48,         // time to report a trip that went wrong
   refundDays: 5,            // working days the office needs to pay a refund
   bookingCutoff: 10,        // minutes before the bus reaches a town when booking there stops
-  familyDelay: 3,           // minutes the office has to clear a crash alarm before family is told
+  askSeconds: 75,           // time the driver has to answer "Is everyone OK?" before the office and owner get an SMS
+  calmMinutes: 15,          // nobody could reach the driver for this long: family gets a calm message that we are checking. 0: never by itself
+  backupPhone: '',          // second number for alarms that nobody takes
   quietMinutes: 30,         // no signal for this long is shown as a warning
   maxSeats: 6, maxHolds: 3,
   speedLimit: 100,          // buses, and minibuses for 12 or more people: regulation 324(1)(b), Road Traffic and Transport Regulations 2001
@@ -65,7 +68,7 @@ export function createCore({ db, now = Date.now, randomBytes, hash = async (s) =
   const sms = (phone, body, kind) => { if (phone) db.put('messages', { id: id('m'), t: now(), phone, body, kind, status: 'queued' }); };
 
   // ---------- trips and seats ----------
-  let P, K; // points and parcels
+  let P, K, S; // points, parcels and safety
   const route = (tr) => routeOf(tr.stops);
   const bookingsOf = (tr) => db.list('bookings', (b) => b.tripId === tr.id);
   const live = (b) => HAS_SEAT.includes(b.status) && !(b.status === 'held' && b.holdUntil <= now());
@@ -199,37 +202,19 @@ export function createCore({ db, now = Date.now, randomBytes, hash = async (s) =
     for (const p of pts) {
       const t = Math.min(Number(p.t) || now(), now()), lat = Number(p.lat), lng = Number(p.lng), kmh = Math.max(0, Math.min(250, Number(p.kmh) || 0));
       if (!(lat > -30 && lat < -16 && lng > 11 && lng < 26) || t <= (tr.last?.t ?? tr.departedAt - 1)) continue; // outside Namibia, or older than what we have
-      const at = place(r, [lng, lat]); tr.last = { t, lat, lng, kmh, off: at.off > 5, by }; if (at.off <= 5) tr.km = Math.round(at.km * 10) / 10;
+      const at = place(r, [lng, lat]); tr.last = { t, lat, lng, kmh, off: at.off > 5, by }; S.moved(tr, kmh, t); if (at.off <= 5) tr.km = Math.round(at.km * 10) / 10;
       if (kmh > cfg().speedLimit) { if (!tr.fast) { tr.fast = true; tr.events = [...(tr.events || []), { t, kind: 'speed', kmh, lat, lng }].slice(-60); } } else if (kmh < cfg().speedLimit - 5) tr.fast = false;
       if (at.off <= 5) for (let i = 1; i < tr.stops.length && tr.status === 'departed'; i++) if (tr.km >= r.stopKm[i] - 1.5) reach(tr, i, t);
       if (tr.status !== 'departed') break;
     }
     db.put('trips', tr);
   }
-  const incidentText = (n, tr) => ({ impact: 'a strong impact', rollover: 'the bus tipping over', sos: 'the emergency button' })[n.kind] + (tr ? ` on the trip to ${name(tr.stops.at(-1))}` : '');
-  function tellFamily(n) {
-    if (n.familyAt) return; n.familyAt = now(); db.put('incidents', n); const tr = n.tripId && db.get('trips', n.tripId); if (!tr) return;
-    for (const b of bookingsOf(tr)) if (b.status === 'boarded' && b.family) sms(b.family, `BES SAFETY: the bus carrying ${first(b.seats[0].name)} may have had an accident at ${clock(n.t)}. We are checking. ${trackUrl(b)} MVA Fund 9682, Police 10111.`, 'alarm');
-  }
-  function raise(bus, e, by) {
-    const tr = db.list('trips', (t) => t.busId === bus.id && t.status === 'departed')[0];
-    const same = db.list('incidents', (n) => n.busId === bus.id && n.status !== 'cleared' && now() - n.t < 5 * MIN)[0]; if (same) return same;
-    const n = { id: id('n'), t: now(), busId: bus.id, ownerId: bus.ownerId, tripId: tr?.id || null, kind: e.kind, g: Number(e.g) || null, dv: Number(e.dv) || null, lat: Number(e.lat) || tr?.last?.lat || null, lng: Number(e.lng) || tr?.last?.lng || null, status: 'suspected', by };
-    db.put('incidents', n); const o = db.get('users', bus.ownerId);
-    const body = `BES SAFETY: ${busName(bus)} reported ${incidentText(n, tr)} at ${clock(n.t)}.${n.lat ? ` maps.google.com/?q=${n.lat.toFixed(5)},${n.lng.toFixed(5)}` : ''} Call the driver now: ${bus.driver || ''} ${bus.driverPhone || ''}.`;
-    sms(o.phone, body, 'alarm'); sms(cfg().officePhone, body, 'alarm'); return n;
-  }
-  function clearIncident(n, actor) {
-    if (n.status === 'cleared') return n; n.status = 'cleared'; n.clearedAt = now(); n.clearedBy = actor.name || actor.role; db.put('incidents', n); log(actor, 'Cleared safety alarm', { ref: n.id });
-    const tr = n.tripId && db.get('trips', n.tripId); if (n.familyAt && tr) for (const b of bookingsOf(tr)) if (b.family && ['boarded', 'done'].includes(b.status)) sms(b.family, `BES: the driver and office checked the alarm on ${first(b.seats[0].name)}'s bus. No accident was found.`, 'family');
-    return n;
-  }
 
   // ---------- views ----------
   function bookingView(b) {
     const tr = db.get('trips', b.tripId), c = cfg(), status = b.status === 'held' && !live(b) ? 'expired' : b.status;
     return { code: b.code, token: b.token, share: b.share, status, seats: b.seats, phone: b.phone, family: b.family, total: b.total, disc: b.disc || 0, reward: b.reward?.title || '', earned: b.earned || 0, mine: b.customerId || '', willEarn: Math.floor(b.total / c.points.per), paid: b.paid || 0, refund: b.refund || 0, method: b.method, holdUntil: b.holdUntil || null, i: b.i, j: b.j,
-      refundNow: status === 'paid' ? refundFor(b, tr, c) : 0, refunds: refundsOf(b).map(({ amount, reason, kind, status: s, to, note, ref }) => ({ amount, reason, kind, status: s, to, note, ref })), canReport: canReport(b, tr, c), card: db.list('payments', (p) => p.bookingId === b.id && p.method === 'dpo').length > 0, refundDays: c.refundDays, trip: tripView(tr, b.i, b.j), driver: ['paid', 'boarded', 'done', 'noshow'].includes(status) ? driverOf(tr) : null, bank: c.bank, help: c.helpPhone };
+      refundNow: status === 'paid' ? refundFor(b, tr, c) : 0, refunds: refundsOf(b).map(({ amount, reason, kind, status: s, to, note, ref }) => ({ amount, reason, kind, status: s, to, note, ref })), canReport: canReport(b, tr, c), card: db.list('payments', (p) => p.bookingId === b.id && p.method === 'dpo').length > 0, refundDays: c.refundDays, trip: tripView(tr, b.i, b.j), driver: ['paid', 'boarded', 'done', 'noshow'].includes(status) ? driverOf(tr) : null, safety: S.forPassenger(tr, b), bank: c.bank, help: c.helpPhone };
   }
   const driverOf = (tr) => { const b = db.get('buses', tr.busId); return { name: b.driver, phone: b.driverPhone }; }; // only for people with a paid ticket, and their family
   const isLate = (tr, c) => ['open', 'full', 'boarding'].includes(tr.status) && now() > (tr.leaveAt || tr.leaveBy) + c.lateHours * HOUR;
@@ -237,14 +222,15 @@ export function createCore({ db, now = Date.now, randomBytes, hash = async (s) =
   const canReport = (b, tr, c = cfg()) => b.method !== 'owner' && b.paid > (b.refund || 0) && ['boarded', 'done', 'noshow'].includes(b.status) && now() - (b.endedAt || now()) < c.problemHours * HOUR && !refundsOf(b).some((x) => x.kind === 'problem');
   const refundFor = (b, tr, c = cfg()) => b.method === 'owner' ? 0 : isLate(tr, c) ? b.paid : beforeCall(tr) ? Math.round(b.paid * (100 - c.cancelFee) / 100) : tr.status === 'departed' && (b.i === 0 || tr.reached?.[b.i]) || tr.status === 'arrived' ? 0 : ['boarding', 'departed'].includes(tr.status) ? Math.round(b.paid * c.refundAfterCall / 100) : b.paid;
   const byToken = (t) => db.list('bookings', (b) => b.token === t)[0] ?? no('Ticket not found.', 404);
-  const incidentView = (n) => { const bus = db.get('buses', n.busId); return { ...n, brand: bus.brand || '', reg: bus.reg, driver: bus.driver, driverPhone: bus.driverPhone, familyIn: n.status === 'suspected' && !n.familyAt ? Math.max(0, n.t + cfg().familyDelay * MIN - now()) : null }; };
+  const nextStop = (tr) => { const i = tr.stops.findIndex((_, k) => k && !tr.reached?.[k]); return tr.status === 'departed' && i > 0 ? { stop: tr.stops[i], left: Math.max(0, Math.round(route(tr).stopKm[i] - (tr.km || 0))), eta: eta(tr, i) } : null; };
+  const board = (tr, b, t) => { b.status = 'boarded'; b.boardedAt = t; db.put('bookings', b); if (b.i && b.family) sms(b.family, `BES: ${first(b.seats[0].name)} is on the bus at ${name(tr.stops[b.i])}. Follow: ${trackUrl(b)}`, 'family'); };
   const ownerOf = (a) => a.role === 'driver' ? a.ownerId : a.id;
   const myTrip = (a, i) => { const t = need('trips', i, 'Trip'); return a.role === 'admin' || (t.ownerId === ownerOf(a) && (a.role !== 'driver' || db.get('buses', t.busId).driverId === a.id)) ? t : no('Trip not found.', 404); };
   const quiet = (tr) => tr.status === 'departed' && now() - (tr.last?.t ?? tr.departedAt) > cfg().quietMinutes * MIN;
   function ownTrip(tr) {
     const list = bookingsOf(tr), v = tripView(tr, 0, undefined, list);
-    return { ...v, count: v.people, busId: tr.busId, parcels: K.forTrip(tr), parcelRoom: tr.parcelRoom || 0, parcelLeft: K.room(tr), driver: driverOf(tr), money: owed(tr, list), released: tr.released || null, events: tr.events || [], quiet: quiet(tr), held: list.filter((b) => b.status === 'held' && live(b)).reduce((s, b) => s + b.seats.length, 0),
-      people: list.filter((b) => live(b) || ['done', 'noshow'].includes(b.status)).flatMap((b) => b.seats.map((s) => ({ seat: s.seat, name: s.name, from: tr.stops[b.i], to: tr.stops[b.j], status: b.status, code: b.code, phone: b.phone, cash: b.method === 'owner' }))).sort((x, y) => x.seat - y.seat) };
+    return { ...v, count: v.people, busId: tr.busId, parcels: K.forTrip(tr), next: nextStop(tr), parcelRoom: tr.parcelRoom || 0, parcelLeft: K.room(tr), driver: driverOf(tr), money: owed(tr, list), released: tr.released || null, events: tr.events || [], phone: tr.phone || null, quiet: quiet(tr), held: list.filter((b) => b.status === 'held' && live(b)).reduce((s, b) => s + b.seats.length, 0),
+      people: list.filter((b) => live(b) || ['done', 'noshow'].includes(b.status)).flatMap((b) => b.seats.map((s) => ({ seat: s.seat, name: s.name, from: tr.stops[b.i], to: tr.stops[b.j], status: b.status, code: b.code, tail: b.token.slice(-8), phone: b.phone, cash: b.method === 'owner' }))).sort((x, y) => x.seat - y.seat) };
   }
 
   const cleanEmail = (e, must) => { const s = String(e || '').trim().toLowerCase(); return !s && !must ? '' : /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s) && s.length < 120 ? s : no('Enter a correct email address.'); };
@@ -266,7 +252,9 @@ export function createCore({ db, now = Date.now, randomBytes, hash = async (s) =
   const R = createRegistry({ db, now, id, randomBytes, no, text, cleanPhone, sms, log, hash, need, active: ACTIVE, busName });
   P = createPoints({ db, now, id, pick, no, text, cents, cleanPhone, log, cfg, need, active: ACTIVE });
   K = createParcels({ db, now, id, pick, newCode, secret, no, text, cents, cleanPhone, sms, log, cfg, need, N$, clock, name, busName, eta, legOf, canBoardAt, askRefund, payTo, refundsOf, asked, settle, earn: P.earn, myTrip, driverOf, site, active: ACTIVE });
+  S = createSafety({ db, now, id, no, need, text, sms, log, cfg, clock, name, busName, first, bookingsOf, routeOf, trackUrl, ticketUrl });
   const A = {
+    ...S.actions,
     ...R.actions, ...P.actions, ...K.actions,
     meta: [any, () => { const c = cfg(); return { open: c.open !== false, bags: c.bags, parcels: !!c.parcelsOn, points: c.points, methods: c.methods, help: c.helpPhone, bank: c.bank, holdMinutes: c.holdMinutes, maxSeats: c.maxSeats, refundAfterCall: c.refundAfterCall, cancelFee: c.cancelFee, lateHours: c.lateHours, problemHours: c.problemHours, refundDays: c.refundDays, now: now() }; }],
     search: [any, ({ from, to }) => {
@@ -302,19 +290,20 @@ export function createCore({ db, now = Date.now, randomBytes, hash = async (s) =
     refundAsk: [any, ({ token, how, detail }) => { const b = byToken(token), l = refundsOf(b).filter((x) => x.status === 'open'); if (!l.length) no('There is no money waiting for you on this booking.'); const to = payTo(b, how, detail); for (const x of l) db.put('refunds', { ...x, status: 'asked', askedAt: now(), to }); asked(b, l.reduce((s, x) => s + x.amount, 0)); return bookingView(b); }],
     report: [any, ({ token, reason, how, detail }) => { const b = byToken(token), tr = db.get('trips', b.tripId); if (!canReport(b, tr)) no(`A problem can be reported once, up to ${cfg().problemHours} hours after the trip.`); reason = text(reason, 'what went wrong', 300); askRefund(b, b.paid - (b.refund || 0), reason, { kind: 'problem', status: 'asked', askedAt: now(), to: payTo(b, how, detail) }); sms(b.phone, `BES: we received your report on ${b.code}. The office will check it and answer by SMS.`, 'refund'); return bookingView(b); }],
     family: [any, ({ token, phone, renew }) => { const b = byToken(token); if (renew) b.share = secret(); if (phone !== undefined) { b.family = cleanPhone(phone, false); if (b.family && ['paid', 'boarded'].includes(b.status)) sms(b.family, `BES: follow ${first(b.seats[0].name)}'s bus: ${trackUrl(b)}`, 'family'); } db.put('bookings', b); return bookingView(b); }],
+    imSafe: [any, ({ token }) => { const b = byToken(token); S.imSafe(b, db.get('trips', b.tripId)); return bookingView(b); }],
     watch: [any, ({ from, to, phone }) => { if (!pathBetween(from, to)) no('Choose two different towns.'); phone = cleanPhone(phone); if (!db.list('watches', (w) => !w.done && w.phone === phone && w.from === from && w.to === to).length) { if (db.list('watches', (w) => !w.done && w.phone === phone).length > 4) no('This number already has five alerts.', 429); db.put('watches', { id: id('w'), from, to, phone, t: now() }); } return { ok: true }; }],
     follow: [any, ({ share }) => { // what family sees: the bus, never other passengers
       const b = db.list('bookings', (x) => x.share === share)[0] ?? no('This link does not work any more. Ask the passenger for a new one.', 404), tr = db.get('trips', b.tripId);
       if (['held', 'cancelled', 'expired'].includes(b.status)) no('This trip is not booked any more.', 404); if (b.endedAt && now() - b.endedAt > 2 * HOUR) no('This trip has ended, so the link has closed.', 410);
-      const v = tripView(tr, b.i, b.j); delete v.freeList; const n = db.list('incidents', (x) => x.tripId === tr.id && x.familyAt).sort((x, y) => y.t - x.t)[0];
-      return { who: first(b.seats[0].name), status: b.status, trip: v, driver: driverOf(tr), quiet: quiet(tr), help: cfg().helpPhone, alarm: n ? { t: n.t, status: n.status, lat: n.lat, lng: n.lng } : null };
+      const v = tripView(tr, b.i, b.j); delete v.freeList;
+      return { who: first(b.seats[0].name), status: b.status, trip: v, driver: driverOf(tr), quiet: quiet(tr), help: cfg().helpPhone, alarm: S.forFamily(tr, b) };
     }],
 
     // owners and drivers
     home: [['owner', 'driver'], (_, a) => { const o = ownerOf(a), money = a.role === 'owner';
       const own = money ? R.ofOwner(o) : { profile: null, drivers: [] }, buses = own.buses || db.list('buses', (b) => b.ownerId === o && b.driverId === a.id), mine = new Set(buses.map((b) => b.id));
       const trips = db.list('trips', (t) => mine.has(t.busId)).sort((x, y) => y.t - x.t).slice(0, 40).map(ownTrip); if (!money) trips.forEach((t) => delete t.money);
-      return { me: { name: a.name, role: a.role }, profile: own.profile, drivers: own.drivers, buses, trips, incidents: db.list('incidents', (n) => mine.has(n.busId) && n.status !== 'cleared').map(incidentView), payouts: money ? db.list('payouts', (p) => p.ownerId === o).sort((x, y) => y.t - x.t) : [], commission: cfg().commission, cardCost: cfg().cardCost, parcelsOn: !!cfg().parcelsOn, parcelFee: cfg().parcelFee, payoutAt: cfg().payoutAt, holdback: cfg().holdback }; }],
+      return { me: { name: a.name, role: a.role }, help: cfg().helpPhone, office: cfg().officePhone, speedLimit: cfg().speedLimit, profile: own.profile, drivers: own.drivers, buses, trips, incidents: db.list('incidents', (n) => mine.has(n.busId) && S.open(n) && !(money && n.status === 'asking')).map((n) => S.view(n, a)), payouts: money ? db.list('payouts', (p) => p.ownerId === o).sort((x, y) => y.t - x.t) : [], commission: cfg().commission, cardCost: cfg().cardCost, parcelsOn: !!cfg().parcelsOn, parcelFee: cfg().parcelFee, payoutAt: cfg().payoutAt, holdback: cfg().holdback }; }],
     quote: [OWN, ({ from, to }) => { const s = pathBetween(from, to) || no('Choose two different towns.'), r = routeOf(s); return { stops: s, km: r.km, hours: planMinutes(r, s.length - 1) / 60, ceiling: ceiling(s, 0, s.length - 1) }; }],
     openTrip: [OWN, ({ busId, from, to, fare: f, leaveBy, place: p, parcelRoom: pr = 0 }, a) => {
       const b = need('buses', busId, 'Bus'); if (b.ownerId !== a.id) no('Bus not found.', 404);
@@ -335,29 +324,44 @@ export function createCore({ db, now = Date.now, randomBytes, hash = async (s) =
       Object.assign(tr, { place: text(p, 'the pick-up point', 80), boardFrom: b, leaveAt: l, status: 'boarding' }); db.put('trips', tr); const bus = db.get('buses', tr.busId);
       for (const x of riders(tr)) sms(x.phone, x.i === 0 ? `BES: your bus ${busName(bus)} is ready. Loading ${clock(b)} at ${tr.place}. Leaves ${clock(l)}. Driver ${bus.driver}, ${bus.driverPhone}. Ticket ${x.code}. Extra luggage is paid to the driver.` : `BES: your bus ${busName(bus)} leaves ${name(tr.stops[0])} at ${clock(l)}. Expected in ${name(tr.stops[x.i])} at ${clock(eta(tr, x.i))}.`, 'boarding');
       K.calling(tr, b, l); tellWatchers(tr); return ownTrip(tr); }],
+    scan: [BUS, ({ tripId, code, at }, a) => { // the app scans a ticket: is it for this trip, and is it paid? Every answer has its own screen
+      const tr = myTrip(a, tripId), k = String(code || '').trim().slice(0, 300), tok = k.split('/').pop(), c = k.toUpperCase().replace(/^BES-/, ''), b = db.list('bookings', (x) => x.token === tok || x.code === c)[0]; if (!b) return { result: 'unknown' };
+      const own = b.tripId === tr.id, t = own ? tr : db.get('trips', b.tripId), who = { code: b.code, seats: b.seats, from: t.stops[b.i], to: t.stops[b.j] };
+      if (!own) return { result: 'other', bus: busName(db.get('buses', t.busId)), from: who.from, to: who.to, leaveAt: t.leaveAt || t.leaveBy, status: t.status }; // no names from another bus
+      if (b.status === 'boarded') return { result: 'already', ...who, boardedAt: b.boardedAt || null }; if (b.status === 'held' && live(b)) return { result: 'unpaid', ...who, total: b.total }; if (b.status !== 'paid') return { result: 'ended', ...who, status: b.status === 'held' ? 'expired' : b.status };
+      if (!['full', 'boarding', 'departed'].includes(tr.status)) return { result: 'early', ...who }; if (b.i && tr.status !== 'departed') return { result: 'later', ...who };
+      board(tr, b, Math.min(now(), Math.max(tr.boardFrom || 0, Number(at) || now()))); return { result: 'ok', ...who }; }],
     checkIn: [BUS, ({ tripId, code }, a) => { const tr = myTrip(a, tripId), k = String(code || '').trim(); const b = bookingsOf(tr).find((x) => x.token === k.split('/').pop() || x.code === k.toUpperCase().replace(/^BES-/, ''));
       if (!b) no('This ticket is not for this bus.'); if (b.status === 'boarded') no(`Already checked in: ${b.seats[0].name}, seat ${b.seats.map((s) => s.seat).join(', ')}.`); if (b.status === 'held') no(`Not paid yet: ${N$(b.total)}.`); if (b.status !== 'paid') no('This ticket is not valid any more.');
-      if (!['full', 'boarding', 'departed'].includes(tr.status)) no('Call boarding first.'); b.status = 'boarded'; b.boardedAt = now(); db.put('bookings', b); if (b.i && b.family) sms(b.family, `BES: ${first(b.seats[0].name)} is on the bus at ${name(tr.stops[b.i])}. Follow: ${trackUrl(b)}`, 'family'); return { ok: true, seats: b.seats, to: tr.stops[b.j], trip: ownTrip(tr) }; }],
+      if (!['full', 'boarding', 'departed'].includes(tr.status)) no('Call boarding first.'); board(tr, b, now()); return { ok: true, seats: b.seats, to: tr.stops[b.j], trip: ownTrip(tr) }; }],
     depart: [BUS, ({ tripId, missing }, a) => { const tr = myTrip(a, tripId); if (!['full', 'boarding'].includes(tr.status)) no('The bus must be full, or sales closed, before it leaves.'); const why = R.problem(db.get('buses', tr.busId)); if (why) no(why);
       const out = bookingsOf(tr).filter((b) => b.i === 0 && b.status === 'paid'); if (out.length && !['left', 'onboard'].includes(missing)) return { ask: out.flatMap((b) => b.seats.map((s) => ({ ...s, phone: b.phone }))) };
       for (const b of out) { b.status = missing === 'left' ? 'noshow' : 'boarded'; if (missing === 'left') b.endedAt = now(); db.put('bookings', b); } for (const b of bookingsOf(tr)) if (b.status === 'held' && b.i === 0) drop(b, 'expired');
       Object.assign(tr, { status: 'departed', departedAt: now(), km: 0, reached: { 0: now() }, last: null }); db.put('trips', tr); K.left(tr, 0); release(tr);
       for (const b of riders(tr)) { if (b.status === 'boarded' && b.family) sms(b.family, `BES: ${first(b.seats[0].name)}'s bus left ${name(tr.stops[0])} at ${clock(now())}. Expected in ${name(tr.stops[b.j])} at ${clock(eta(tr, b.j))}. Follow: ${trackUrl(b)}`, 'family'); if (b.i) sms(b.phone, `BES: your bus has left ${name(tr.stops[0])}. Expected in ${name(tr.stops[b.i])} at ${clock(eta(tr, b.i))}.`, 'onway'); }
       tellWatchers(tr); return { trip: ownTrip(tr) }; }],
-    position: [BUS, ({ tripId, points }, a) => { const tr = myTrip(a, tripId); track(tr, (Array.isArray(points) ? points : []).slice(0, 200), 'phone'); return { ok: true, on: tr.status === 'departed' }; }], // the driver's phone, when there is no tracker
+    phoneOn: [['owner', 'driver'], ({ tripId, device: g }, a) => { // the BES Driver app says which phone travels with the bus. A random number of the app, never the number of the phone
+      const tr = myTrip(a, tripId), i = text(g?.id, 'the phone', 40); if (!ACTIVE.includes(tr.status)) no('This trip has ended.'); const t = (k, n = 40) => text(g[k], k, n, false);
+      if (tr.phone && tr.phone.id !== i) log(a, 'Another phone follows the bus', { ref: tr.id, reason: `${tr.phone.model} > ${t('model')}` });
+      tr.phone = { id: i, model: t('model'), os: t('os', 20), app: t('app', 20), gyro: !!g.gyro, accel: Number(g.accel) || 0, by: a.name, since: tr.phone?.id === i ? tr.phone.since : now(), seen: now() }; db.put('trips', tr); return { ok: true }; }],
+    position: [BUS, ({ tripId, points, device: g }, a) => { // from the driver's phone: the app, or the web page
+      const tr = myTrip(a, tripId), other = !!(g?.id && tr.phone && tr.phone.id !== g.id); if (other) return { ok: true, on: tr.status === 'departed', other };
+      if (g?.id && tr.phone) tr.phone = { ...tr.phone, seen: now(), battery: Math.max(0, Math.min(100, Number(g.battery) || 0)), charging: !!g.charging }; track(tr, (Array.isArray(points) ? points : []).slice(0, 200), 'phone'); return { ok: true, on: tr.status === 'departed', ask: S.ask(tr), next: nextStop(tr) }; }],
+    phoneEvent: [['owner', 'driver'], (e, a) => { // what the sensors of the driver's phone felt
+      const tr = myTrip(a, e.tripId); if (['impact', 'rollover', 'sos'].includes(e.kind)) { if (tr.status !== 'departed') no('The bus is not on the road.'); const n = S.raise(db.get('buses', tr.busId), e, e.kind === 'sos' ? a.name : 'Driver phone', tr); return { id: n.id, status: n.status }; }
+      if (tr.status === 'departed' && ['brake', 'turn', 'bump'].includes(e.kind)) { tr.events = [...(tr.events || []), { t: Math.min(now(), Number(e.at) || now()), kind: e.kind, g: Math.round(Number(e.g) * 10) / 10 || null, by: 'phone' }].slice(-60); db.put('trips', tr); } return { ok: true }; }],
     atStop: [BUS, ({ tripId, stop }, a) => { const tr = myTrip(a, tripId), i = tr.stops.indexOf(stop); if (tr.status !== 'departed' || i < 1) no('The bus is not on the road.'); for (let k = 1; k <= i; k++) reach(tr, k); const r = route(tr); if (tr.status === 'departed') { tr.km = Math.max(tr.km, r.stopKm[i]); tr.last = { t: now(), lat: TOWNS[stop].lat, lng: TOWNS[stop].lng, kmh: 0 }; db.put('trips', tr); } return ownTrip(tr); }],
     swapBus: [['owner', 'admin'], ({ tripId, busId }, a) => { const tr = myTrip(a, tripId), b = need('buses', busId, 'Bus'); if (b.ownerId !== tr.ownerId || !b.approved) no('Choose another approved bus of yours.'); const why = R.problem(b); if (why) no(why); if (R.busy(b.driverId, tr.busId)) no(`${b.driver} already has another trip.`); if (db.list('trips', (t) => t.busId === b.id && ACTIVE.includes(t.status)).length) no('That bus is busy.'); if (b.seats < tr.seats) no('That bus has fewer seats.'); if (!ACTIVE.includes(tr.status)) no('This trip has ended.');
       tr.busId = b.id; db.put('trips', tr); for (const x of riders(tr)) sms(x.phone, `BES: your bus has changed to ${busName(b)}, ${b.colour} ${b.name}. Driver ${b.driver}, ${b.driverPhone}. Your seat number stays the same.`, 'swap'); log(a, 'Changed bus', { ref: tr.id }); return ownTrip(tr); }],
     cancelTrip: [['owner', 'admin'], ({ tripId, reason }, a) => { const tr = myTrip(a, tripId); if (!ACTIVE.includes(tr.status)) no('This trip has ended.'); reason = text(reason, 'the reason', 120);
       for (const b of bookingsOf(tr)) if (['held', 'paid', 'boarded'].includes(b.status)) { if (b.status === 'held') { drop(b, 'cancelled'); continue; } b.status = 'cancelled'; { b.refund = b.paid; b.discOwner = 0; P.giveBack(b); if (b.method !== 'owner') askRefund(b, b.paid, 'Bus cancelled', { kind: 'bus' }); sms(b.phone, `BES: your bus to ${name(tr.stops[b.j])} was cancelled. ${reason}. ${b.method === 'owner' ? 'Get your cash back from the driver.' : `Ask for all your money back here: ${ticketUrl(b)}`}`, 'cancelled'); } db.put('bookings', b); }
       K.cancelled(tr, reason); tr.status = 'cancelled'; tr.cancelReason = reason; db.put('trips', tr); if (tr.released) settle(tr.ownerId); log(a, 'Cancelled trip', { ref: tr.id, reason }); return ownTrip(tr); }],
-    clearAlarm: [BUS, ({ id: i }, a) => { const n = need('incidents', i, 'Alarm'), bus = db.get('buses', n.busId); if (a.role === 'owner' && n.ownerId !== a.id || a.role === 'driver' && bus.driverId !== a.id) no('Alarm not found.', 404); return clearIncident(n, a); }],
-    sos: [['owner', 'driver'], ({ tripId, lat, lng }, a) => { const tr = myTrip(a, tripId); return raise(db.get('buses', tr.busId), { kind: 'sos', lat, lng }, a.name); }],
+    sos: [['owner', 'driver'], ({ tripId, lat, lng }, a) => { const tr = myTrip(a, tripId); return S.raise(db.get('buses', tr.busId), { kind: 'sos', lat, lng }, a.name, tr); }],
 
     // BES office and cash agents
     office: [OFFICE, () => { const users = Object.fromEntries(db.list('users').map((u) => [u.id, u])), recent = (t, n) => db.list(t).sort((x, y) => y.t - x.t).slice(0, n);
       const pays = db.list('payments'), got = pays.reduce((s, p) => s + p.amount, 0), back = db.list('refunds', (r) => r.status === 'paid').reduce((s, r) => s + r.amount, 0), out = db.list('payouts', (p) => p.status === 'paid').reduce((s, p) => s + p.amount, 0);
-      return { trips: db.list('trips', (t) => ACTIVE.includes(t.status)).map((t) => ({ ...ownTrip(t), owner: users[t.ownerId].name })), incidents: recent('incidents', 20).map(incidentView),
+      return { trips: db.list('trips', (t) => ACTIVE.includes(t.status)).map((t) => ({ ...ownTrip(t), owner: users[t.ownerId].name })), incidents: recent('incidents', 20).map((n) => S.view(n, { role: 'admin' })),
         payouts: recent('payouts', 60).map((p) => ({ ...p, owner: users[p.ownerId].name, phone: users[p.ownerId].phone, bank: users[p.ownerId].bank || '', trips: p.trips.map((t) => { const x = db.get('trips', t); return `${busName(db.get('buses', x.busId))} to ${name(x.stops.at(-1))}`; }) })),
         refunds: recent('refunds', 60), payments: recent('payments', 60), held: db.list('bookings', (b) => b.status === 'held' && live(b)).map((b) => ({ code: b.code, name: b.seats[0].name, phone: b.phone, total: b.total, method: b.method, holdUntil: b.holdUntil })),
         buses: db.list('buses').map((b) => ({ ...b, owner: users[b.ownerId].name })), registry: R.all(), users: db.list('users').map(({ pin, ...u }) => u), devices: db.list('devices').map(({ key, ...d }) => d), messages: recent('messages', 60).map((m) => ({ ...m, body: m.body.replace(/PIN: \d{6}/, 'PIN: ******') })), log: recent('log', 60), config: cfg(), parcels: K.all(), points: P.all(), launch: launch(),
@@ -372,13 +376,12 @@ export function createCore({ db, now = Date.now, randomBytes, hash = async (s) =
     refundPaid: [OFFICE, ({ id: i, ref }, a) => { const r = need('refunds', i, 'Refund'); if (r.status === 'open') no('The passenger has not asked for this money yet.'); if (r.status !== 'asked') no('This refund is already closed.'); if (r.kind === 'problem' && !r.okAt) no('Decide on this report first.'); Object.assign(r, { status: 'paid', ref: text(ref, 'the bank reference', 60), paidAt: now(), by: a.name }); db.put('refunds', r); log(a, 'Paid refund', { ref: r.ref, amount: r.amount }); sms(r.phone, `BES: ${N$(r.amount)} for ${r.code} was returned to you. Reference ${r.ref}.`, 'refund'); return r; }],
     refundDecide: [OFFICE, ({ id: i, amount, note }, a) => { const r = need('refunds', i, 'Refund'); if (r.kind !== 'problem' || r.status !== 'asked' || r.okAt) no('This report is already decided.'); const m = cents(amount), b = db.get('bookings', r.bookingId), tr = db.get('trips', b.tripId), max = b.paid - (b.refund || 0); if (m > max) no(`The most you can return is ${N$(max)}.`); note = text(note, 'the reason for your decision', 160);
       if (m) { b.refund = (b.refund || 0) + m; P.unearn(b, m); db.put('bookings', b); db.put('refunds', { ...r, amount: m, note, okAt: now(), okBy: a.name }); if (tr.released) settle(tr.ownerId); } else db.put('refunds', { ...r, status: 'declined', note, okBy: a.name }); log(a, m ? 'Approved refund' : 'Declined refund', { ref: r.code, amount: m, reason: note }); sms(r.phone, m ? `BES: ${N$(m)} was approved for ${r.code}. ${note}. We pay within ${cfg().refundDays} working days.` : `BES: your refund request for ${r.code} was not approved. ${note}. Questions: ${cfg().helpPhone}`, 'refund'); return { ok: true }; }],
-    familyNow: [OFFICE, ({ id: i }, a) => { const n = need('incidents', i, 'Alarm'); if (n.status === 'cleared') no('This alarm was cleared.'); n.status = 'confirmed'; db.put('incidents', n); log(a, 'Confirmed accident', { ref: n.id }); tellFamily(n); return n; }],
     addUser: [OFFICE, async ({ role, name: n, phone, pin, email }, a) => { if (!['agent', 'admin'].includes(role)) no('Choose the type of account.'); phone = cleanPhone(phone); const login = cleanEmail(email, role === 'admin' && strictOffice), mail = role === 'admin' && strictOffice; if (!mail && !/^\d{6}$/.test(String(pin))) no('The PIN must be 6 digits.'); const h = mail ? '' : await hash(String(pin));
       return db.tx(() => { if (db.list('users', (u) => u.phone === phone).length) no('This number already has an account.'); if (login && byLogin(login)) no('This email already has an account.'); const u = { id: id('u'), t: now(), role, name: text(n, 'the name', 60), phone, pin: h, ...(login ? { login } : {}) }; db.put('users', u); log(a, 'Added ' + role, { ref: u.name }); return { id: u.id }; }); }],
     addDevice: [OFFICE, async ({ type, name: n, busId, town }, a) => { if (!['kiosk', 'tracker'].includes(type)) no('Choose kiosk or tracker.'); const key = secret() + secret(), h = await hash(key); return db.tx(() => { const d = { id: pick(8), type, t: now(), key: h, name: text(n, 'a name for the device', 60) }; if (type === 'tracker') d.busId = need('buses', busId, 'Bus').id; else d.town = TOWNS[town] ? town : no('Choose the town.'); db.put('devices', d); log(a, 'Added ' + type, { ref: d.name }); return { id: d.id, key }; }); }],
     removeDevice: [OFFICE, ({ id: i }, a) => { const d = need('devices', i, 'Device'); db.del('devices', d.id); log(a, 'Removed device', { ref: d.name }); return { ok: true }; }],
-    setConfig: [OFFICE, (g, a) => { const c = cfg(), num = (k, lo, hi) => { if (g[k] !== undefined) { const v = Number(g[k]); if (!(v >= lo && v <= hi)) no(`Check the value for ${k}.`); c[k] = v; } }; num('commission', 0, 30); num('cardCost', 0, 10); num('parcelFee', 0, 50); num('parcelMax', 0, 2e6); if (g.parcelPrice) c.parcelPrice = { s: cents(g.parcelPrice.s, 'the price'), m: cents(g.parcelPrice.m, 'the price') }; if (g.bags) c.bags = text(g.bags, 'the luggage text', 300); if (g.points) c.points = P.setRules(g.points); num('holdback', 0, 100); num('cancelFee', 0, 100); num('lateHours', 0, 48); num('problemHours', 1, 720); num('refundDays', 1, 60); num('refundAfterCall', 0, 100); num('bookingCutoff', 0, 120); num('familyDelay', 0, 30); num('quietMinutes', 5, 240); num('speedLimit', 40, 160);
-      if (g.payoutAt) c.payoutAt = ['full', 'departed'].includes(g.payoutAt) ? g.payoutAt : c.payoutAt; if (g.methods) c.methods = { dpo: !!g.methods.dpo, transfer: !!g.methods.transfer, agent: !!g.methods.agent }; if (g.bank) c.bank = Object.fromEntries(['name', 'bank', 'account', 'branch'].map((k) => [k, text(g.bank[k], 'the bank details', 60)])); if (g.helpPhone) c.helpPhone = text(g.helpPhone, 'the help number', 30); if (g.officePhone) c.officePhone = cleanPhone(g.officePhone);
+    setConfig: [OFFICE, (g, a) => { const c = cfg(), num = (k, lo, hi) => { if (g[k] !== undefined) { const v = Number(g[k]); if (!(v >= lo && v <= hi)) no(`Check the value for ${k}.`); c[k] = v; } }; num('commission', 0, 30); num('cardCost', 0, 10); num('parcelFee', 0, 50); num('parcelMax', 0, 2e6); if (g.parcelPrice) c.parcelPrice = { s: cents(g.parcelPrice.s, 'the price'), m: cents(g.parcelPrice.m, 'the price') }; if (g.bags) c.bags = text(g.bags, 'the luggage text', 300); if (g.points) c.points = P.setRules(g.points); num('holdback', 0, 100); num('cancelFee', 0, 100); num('lateHours', 0, 48); num('problemHours', 1, 720); num('refundDays', 1, 60); num('refundAfterCall', 0, 100); num('bookingCutoff', 0, 120); num('askSeconds', 30, 300); num('calmMinutes', 0, 120); num('quietMinutes', 5, 240); num('speedLimit', 40, 160);
+      if (g.payoutAt) c.payoutAt = ['full', 'departed'].includes(g.payoutAt) ? g.payoutAt : c.payoutAt; if (g.methods) c.methods = { dpo: !!g.methods.dpo, transfer: !!g.methods.transfer, agent: !!g.methods.agent }; if (g.bank) c.bank = Object.fromEntries(['name', 'bank', 'account', 'branch'].map((k) => [k, text(g.bank[k], 'the bank details', 60)])); if (g.helpPhone) c.helpPhone = text(g.helpPhone, 'the help number', 30); if (g.officePhone) c.officePhone = cleanPhone(g.officePhone); if (g.backupPhone !== undefined) c.backupPhone = cleanPhone(g.backupPhone, false);
       if (g.tariff) { const { from, to, amount } = g.tariff; if (!pathBetween(from, to)) no('Choose two different towns.'); const x = { ...c.tariffs }; delete x[`${to}|${from}`]; x[`${from}|${to}`] = cents(amount, 'the highest fare'); c.tariffs = x; } db.put('config', { ...c, id: 'main' }); log(a, 'Changed settings'); return c; }],
     launchCheck: [OFFICE, ({ id: key, ok, note }, a) => { if (!Object.hasOwn(CHECKS, key)) no('Unknown check.'); const c = cfg(); c.checks = { ...c.checks }; if (ok) c.checks[key] = { t: now(), by: a.name, note: text(note, 'the reference, date or person', 160) }; else { delete c.checks[key]; if (CHECKS[key].for === 'open') c.open = false; else c.parcelsOn = false; } db.put('config', { ...c, id: 'main' }); log(a, ok ? 'Confirmed for launch' : 'Took back a launch check', { ref: CHECKS[key].label, reason: note }); return launch(); }],
     launchSwitch: [OFFICE, ({ what, on }, a) => { if (!['open', 'parcelsOn'].includes(what)) no('Unknown switch.'); const c = cfg(), l = launch(); if (on) { const left = l.list.filter((x) => x.for === what && !x.ok); if (left.length) no(`First: ${left.map((x) => x.label.toLowerCase()).join('; ')}.`); } c[what] = !!on; db.put('config', { ...c, id: 'main' }); log(a, `${on ? 'Opened' : 'Closed'} ${what === 'open' ? 'bookings' : 'parcels'}`); return launch(); }],
@@ -390,7 +393,7 @@ export function createCore({ db, now = Date.now, randomBytes, hash = async (s) =
     // devices
     points: [['device'], ({ points, battery, signal }, a) => { const d = db.get('devices', a.id); if (d.type !== 'tracker') no('Not a tracker.', 403); db.put('devices', { ...d, seen: now(), battery, signal }); const tr = db.list('trips', (t) => t.busId === d.busId && t.status === 'departed')[0]; if (tr) track(tr, (Array.isArray(points) ? points : []).slice(0, 200), 'tracker'); return { ok: true, trip: !!tr, now: now() }; }],
     event: [['device'], (e, a) => { const d = db.get('devices', a.id); if (d.type !== 'tracker') no('Not a tracker.', 403); const bus = db.get('buses', d.busId); db.put('devices', { ...d, seen: now() });
-      if (['impact', 'rollover', 'sos'].includes(e.kind)) return { id: raise(bus, e, d.name).id }; if (e.kind === 'ok') { db.list('incidents', (n) => n.busId === bus.id && n.status === 'suspected').forEach((n) => clearIncident(n, { role: 'driver', name: 'Driver button' })); return { ok: true }; }
+      if (['impact', 'rollover', 'sos'].includes(e.kind)) return { id: S.raise(bus, { ...e, ask: false, ref: '' }, d.name).id }; if (e.kind === 'ok') { db.list('incidents', (n) => n.busId === bus.id && ['asking', 'suspected'].includes(n.status)).forEach((n) => S.reply(n, 'ok', { role: 'driver', name: 'Driver button' })); return { ok: true }; }
       const tr = db.list('trips', (t) => t.busId === bus.id && t.status === 'departed')[0]; if (tr && ['brake', 'turn', 'bump'].includes(e.kind)) { tr.events = [...(tr.events || []), { t: now(), kind: e.kind, g: Number(e.g) || null }].slice(-60); db.put('trips', tr); } return { ok: true }; }],
     beat: [['device'], ({ paper, info }, a) => { const d = db.get('devices', a.id); db.put('devices', { ...d, seen: now(), paper: paper !== false, info: text(info, 'info', 60, false) }); return { town: d.town, now: now(), help: cfg().helpPhone }; }],
   };
@@ -416,7 +419,7 @@ export function createCore({ db, now = Date.now, randomBytes, hash = async (s) =
       R.tick(); P.tick(); K.tick(); const touched = new Set();
       for (const b of db.list('bookings', (x) => x.status === 'held' && x.holdUntil <= now())) { drop(b, 'expired'); touched.add(b.tripId); }
       for (const t of touched) { const tr = db.get('trips', t); checkFull(tr); tellWatchers(tr); }
-      for (const n of db.list('incidents', (x) => x.status === 'suspected' && !x.familyAt && now() - x.t >= cfg().familyDelay * MIN)) tellFamily(n);
+      S.tick();
       for (const tr of db.list('trips', (t) => t.status === 'open' && t.leaveBy <= now() && !t.nagged)) { tr.nagged = true; db.put('trips', tr); sms(db.get('users', tr.ownerId).phone, `BES: ${busName(db.get('buses', tr.busId))} has reached its latest leaving time. Close sales and call boarding, or cancel the trip.`, 'nag'); }
     });
   }

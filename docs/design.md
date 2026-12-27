@@ -63,7 +63,7 @@ BES never sends money by itself. The office makes the bank payment and enters th
 
 The tracker sends a position every 15 seconds. The driver's phone can do the same work every 5 seconds: the driver opens the trip and presses **Track with this phone**. Without signal, positions are kept on the device and sent later. Pages ask for news every 5 seconds, and the bus glides from its last reported place to the new one. The page never guesses ahead: it shows only places the bus has really been.
 
-A phone sends only while the BES page is open and the screen is on. That is a limit of web pages. A tracker has no such limit, so use one for daily service.
+The **BES Driver app** for Android does this in the background, also with the screen off, and is the best way with a phone: [driver-app.md](driver-app.md). It sends its positions together every 15 seconds. The web page can also do it, but only while the page is open and the screen is on. That is a limit of web pages.
 
 The street picture comes from a map provider, which sees the viewer's internet address and the part of the map they look at. The road, towns and bus are drawn by BES, so tracking still works if the picture does not load.
 
@@ -77,12 +77,7 @@ Everyone can see the bus name and number plate and how many people are booked or
 
 ## Accident alarm
 
-1. The tracker measures movement 200 times a second and looks for a big change of speed within 150 ms, a strong peak, a moving bus that then stands still, or a bus lying on its side. Potholes push mostly upwards and are ignored.
-2. The buzzer sounds and the alarm goes to the server at once. The owner and office get an SMS with the place and the driver's number.
-3. If all is well, the driver presses OK, or the owner or office clears the alarm.
-4. If nobody clears it within 3 minutes, family gets an SMS. The office can also send it at once.
-
-The wait is on purpose. A false message to 22 families is serious, but so is silence after a real crash.
+The driver's phone (BES Driver app) or the tracker feels a strong jolt. The phone asks the driver first. Without an answer the office and the owner are told, and a person checks. A sensor alone never tells a family that there was an accident. The steps, the messages and the reasons are in [safety.md](safety.md).
 
 ## Safety of accounts
 

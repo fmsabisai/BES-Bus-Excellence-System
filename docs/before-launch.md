@@ -51,9 +51,11 @@ Fares on public transport are regulated. In May 2026 the minister announced a 15
 
 ## 5. People and safety
 
-- Someone must answer the office alarm number day and night while buses are on the road. The family SMS goes out after 3 minutes if nobody clears the alarm.
+- Someone must answer the office alarm number day and night while buses are on the road. Fill in a second number in Office > Rules, for when the first one does not answer. If nobody has decided after 15 minutes, families get a message that BES is checking.
+- Let the people who phone families practise with the words on the alarm page. Decide who does it, and agree with the police and hospitals that news of a death always comes from them. Let someone who works with trauma read the texts in [safety.md](safety.md).
 - Agree with the MVA Fund (9682) and the police (10111) how you will report a possible accident. BES does not call them automatically.
-- Crash detection is an extra. It can miss a crash and it can give a false alarm. Never sell it as a guarantee.
+- Crash detection is an extra. It can miss a crash and it can give a false alarm. Never sell it as a guarantee. The limits in the app are starting values, tested only with made-up movements. Drive some weeks with the app, note each false question, and adjust them.
+- The driver app comes from outside the Play Store. Google is bringing in checks of developers for such apps, so register BES as a developer. See [driver-app.md](driver-app.md).
 - Drivers must agree to being tracked, and passengers must be told what is stored: name, phone, trip, and the family number.
 - Decide who checks registrations, and confirm the document list in [registration.md](registration.md) with the Roads Authority. BES will hold copies of IDs and licences, so also ask a lawyer about privacy duties.
 
